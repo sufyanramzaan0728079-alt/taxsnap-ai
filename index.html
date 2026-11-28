@@ -657,4 +657,38 @@ document.addEventListener('DOMContentLoaded', async function(){
 })();
 
 </script>
-</body></html>
+<script>
+// V27 CLOUD - Tumhare wale tables
+async function cloudGetUser(){
+  try{ if(window.SB){ let r=await SB.auth.getUser(); return r.data.user; } }catch(e){}
+  return null;
+}
+async function cloudSyncStatus(){
+  let u = await cloudGetUser();
+  let el = document.getElementById('sbMsg');
+  if(el) el.innerText = u ? ('✅ Cloud Sync Enabled — Logged in as '+u.email) : 'Supabase connected — Login to enable Cloud Sync.';
+}
+async function cloudLoadAll(){
+  let u = await cloudGetUser(); if(!u || !window.SB) return;
+  let rr = await SB.from('taxsnap_receipts').select('*').eq('user_id', u.id);
+  if(rr.data && rr.data.length){
+    receipts = rr.data.map(d => ({v:d.vendor||'Receipt', a:Number(d.amount)||0, base:Number(d.base_amount)||0, d:d.date, c:d.category||'Other', cur:d.currency||'£ GBP', vat:Number(d.vat)||0, miles:Number(d.miles)||0}));
+    localStorage.setItem('taxsnap_v3', JSON.stringify(receipts));
+  }
+  let ii = await SB.from('taxsnap_incomes').select('*').eq('user_id', u.id);
+  if(ii.data && ii.data.length){
+    incomes = ii.data.map(d => ({a:Number(d.amount)||0, type:d.type||'Other', cur:d.currency||'£ GBP', d:d.date}));
+    localStorage.setItem('taxsnap_incomes', JSON.stringify(incomes));
+  }
+  let tt = await SB.from('taxsnap_trips').select('*').eq('user_id', u.id);
+  if(tt.data && tt.data.length){
+    trips = tt.data.map(d => ({from:d.from_place||'From', to:d.to_place||'To', miles:Number(d.miles)||0, type:d.type||'Business', d:d.date}));
+    localStorage.setItem('taxsnap_trips', JSON.stringify(trips));
+  }
+  render(); renderTrips();
+}
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(()=>{ cloudSyncStatus(); cloudLoadAll(); }, 1500); });
+</script>
+</body>
+</html>        
+
