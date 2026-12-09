@@ -6,10 +6,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with:
+          node-version: 20
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - run: mkdir -p www && cp index.html www/index.html
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Package complete web app
+        run: |
+          set -euo pipefail
+          mkdir -p www
+          cp index.html privacy.html manifest.json sw.js *.png www/
+          for file in index.html privacy.html manifest.json sw.js icon.png icon-192.png icon-512.png splash.png onboard1.png onboard2.png onboard3.png onboard4.png; do
+            test -s "www/$file" || { echo "Missing required web asset: www/$file"; exit 1; }
+          done
+          python -m json.tool www/manifest.json > /dev/null
       - run: npm init -y
       - run: npm install @capacitor/core@6.2.2 @capacitor/cli@6.2.2 @capacitor/android@6.2.2
       - run: npx cap init TaxSnapAI com.taxsnap.ai --web-dir=www
@@ -17,4 +28,6 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: { name: TaxSnap-APK, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        with:
+          name: TaxSnap-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
