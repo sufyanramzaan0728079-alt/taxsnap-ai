@@ -147,7 +147,7 @@ async function verifyEmailOTP(){
     if(error)throw error;
     if(!data?.session){if(msg)msg.textContent='Code accepted but no session was returned. Try signing in again.';return;}
     if(msg)msg.textContent='Email verified. Signed in as '+em+'.';
-    if(typeof syncLocalDataToCloud==='function')await syncLocalDataToCloud();
+    if(typeof syncLocalDataToCloud==='function'){try{await syncLocalDataToCloud();if(msg)msg.textContent+=' Your records were synced.';}catch(syncError){if(msg)msg.textContent+=' Cloud sync needs setup: '+(syncError?.message||String(syncError));}}
   }catch(e){if(msg)msg.textContent='Code verification failed: '+(e?.message||String(e));}
 }
 async function doLogin(){return sendEmailOTP();}
