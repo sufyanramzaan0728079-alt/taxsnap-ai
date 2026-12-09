@@ -68,8 +68,35 @@ function renderVault(){document.getElementById('vaultList').innerHTML=vault.leng
 function downloadAllDocs(){alert('Vault me '+vault.length+' documents + '+receipts.length+' receipts. Download: JSON export se sab milega.');exportJSON()}
 try{renderTrips();renderVault()}catch(e){}
 
-async function doSignup(){let em=document.getElementById('email').value, pw=document.getElementById('pass').value;if(!SB){document.getElementById('loginMsg').innerText='❌ Please connect Supabase in Settings first. Or use Real.';return}if(!em||pw.length<6){alert('Email + Password min 6 Enter');return}let {data,error}=await SB.auth.signUp({email:em,password:pw});document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Check email — Verification link sent! Verify then Login.'}
-async function doLogin(){let em=document.getElementById('email').value, pw=document.getElementById('pass').value;if(!SB){document.getElementById('loginMsg').innerText='❌ Supabase not connected — Real use .';return}let {data,error}=await SB.auth.signInWithPassword({email:em,password:pw});document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Logged in (Real Supabase) — Welcome '+em}
+async function sendEmailOTP(){
+  const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
+  const msg=document.getElementById('loginMsg');
+  if(!SB){if(msg)msg.textContent='Supabase is not configured. Ask the app administrator to finish setup.';return;}
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
+  if(msg)msg.textContent='Sending verification code…';
+  try{
+    const {error}=await SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});
+    if(error)throw error;
+    if(msg)msg.textContent='Code request sent. Check your inbox and spam folder, then enter the latest code.';
+  }catch(e){if(msg)msg.textContent='Could not send code: '+(e?.message||String(e));}
+}
+async function verifyEmailOTP(){
+  const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
+  const token=(document.getElementById('otpCode')?.value||'').trim();
+  const msg=document.getElementById('loginMsg');
+  if(!SB){if(msg)msg.textContent='Supabase is not configured.';return;}
+  if(!em||!/^[0-9]{6,8}$/.test(token)){if(msg)msg.textContent='Enter your email and the verification code.';return;}
+  if(msg)msg.textContent='Verifying code…';
+  try{
+    const {data,error}=await SB.auth.verifyOtp({email:em,token,type:'email'});
+    if(error)throw error;
+    if(!data?.session){if(msg)msg.textContent='Code accepted but no session was returned. Try signing in again.';return;}
+    if(msg)msg.textContent='Email verified. Signed in as '+em+'.';
+    if(typeof syncLocalDataToCloud==='function')await syncLocalDataToCloud();
+  }catch(e){if(msg)msg.textContent='Code verification failed: '+(e?.message||String(e));}
+}
+async function doLogin(){return sendEmailOTP();}
+async function doSignup(){return sendEmailOTP();}
 async function doReset(){let em=document.getElementById('email').value;if(!SB||!em){alert('Email Enter + Supabase Connect ');return}let {error}=await SB.auth.resetPasswordForEmail(em);document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Reset email sent to '+em+' — inbox check .'}
 async function doLogout(){if(SB)await SB.auth.signOut();document.getElementById('loginMsg').innerText='Logged out.'}
 
@@ -192,8 +219,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div class="card"><h2>🇬🇧 UK & 🇺🇸 USA — Currency and Recordkeeping</h2><p class="small"><b>For UK & USA Self-Employed — NOT UK Delivery Drivers Only.</b></p><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">Feature</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">UK</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">USA</th></tr><tr><td style="padding:8px">Currency</td><td style="padding:8px">GBP £</td><td style="padding:8px">USD $</td></tr><tr><td style="padding:8px">Tax Calculation</td><td style="padding:8px">Not calculated in V2</td><td style="padding:8px">Not calculated in V2</td></tr><tr><td style="padding:8px">VAT / Tax</td><td style="padding:8px">VAT — Standard 20% / Zero / Reduced 5% / Exempt</td><td style="padding:8px">Sales Tax</td></tr><tr><td style="padding:8px">Tax Reporting</td><td style="padding:8px">HMRC — MTD-ready CSV export (NOT live HMRC API)</td><td style="padding:8px">IRS — CSV export (NOT live IRS API)</td></tr><tr><td style="padding:8px">Mileage</td><td style="padding:8px">Not calculated in V2 — 55p / 25p (2026/27 HMRC)</td><td style="padding:8px">IRS mileage rules — 76¢ from 1 Jul 2026</td></tr><tr><td style="padding:8px">Tax Year</td><td style="padding:8px">April – April</td><td style="padding:8px">Calendar Year (with exceptions)</td></tr></table><p class="small"><b>Honest Note:</b> A CSV export is not HMRC MTD software or an IRS filing integration. Paid subscriptions and Pro access are not active in this build. Before launch, verify OCR quality, data security and recovery, and server-side payment handling.</p></div>
 
 <div class="card"><h2>❓ Help Centre / FAQ + Real Account</h2><p class="small"><b>Use your own real email to Register / Login. No demo account - your data stays yours.</b></p><button class="btn blue" onclick="useReal()">Use Your Own Email</button><details><summary><b>How does OCR work? Is my photo safe?</b></summary><p class="small">On-device Tesseract OCR. Photo never leaves your phone unless Supabase Sync is ON . Backend par photo upload nahi hoti.</p></details><details><summary><b>How is VAT calculated?</b></summary><p class="small">Standard VAT-inclusive 20% for Total/6. Mixed VAT / Zero-rated / Exempt ko alag select  — ek hi formula sab pe nahi lagta.</p></details><details><summary><b>Password / Session / Email Verification?</b></summary><p class="small">Supabase pe Email Verification ON is. Password reset + Session expiry + Account recovery is in Settings.</p></details><details><summary><b>Tax Deadline Reminders?</b></summary><p class="small">UK 31 Jan, USA 15 Apr — Keep Reminders ON. <button class="btn ghost" onclick="alert('Reminder ON — UK 31 Jan 2027 / USA 15 Apr 2027')">🔔 Reminders ON</button></p></details><details><summary><b>Multi-device Sync?</b></summary><p class="small">After connecting Supabase, the same data appears on phone + computer. Without Supabase, data stays on this device only.</p></details><details><summary><b>Downloadable Invoices?</b></summary><p class="small">Receipts → Export PDF se invoice / report banao. Business records for PDF + CSV + JSON all three are included.</p></details><p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b> • Privacy Policy / GDPR: Data tumhara is, delete kar sakte ho — Settings → Delete Account.</p></div>
-<div class="card"><h2>🔐 Login / Register — Real Supabase + Real</h2><p class="small">If Supabase is connected, a Real account will be created + Email Verification will be sent. Otherwise use Real.</p><input id="email" placeholder="Email — e.g. sufyanramzaan0728079@gmail.com"><input id="pass" type="password" placeholder="Password (min 6)"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn blue" onclick="doLogin()">Login (Real)</button><button class="btn gold" onclick="doSignup()">Register (Real)</button><button class="btn ghost" onclick="doReset()">Forgot Password? Reset Email</button></div><!-- Real removed in V16 LIVE - Real only -->
-<span style="display:none"><button class="btn ghost" onclick="login()" style="margin-top:8px">Continue - Real Account</button></span><p id="loginMsg" class="small"></p><p class="small"><b>Email Verification:</b> After registering, a verification link will be sent to your email (Supabase). You cannot log in until you verify — this is account protection is.<br><b>Session:</b> After login, session stays saved. Logout / Delete Account is in Settings.</p></div>
+<div class="card"><h2>🔐 Email OTP Login / Register</h2><p class="small">Enter your email and request a one-time verification code. New users are registered automatically.</p><input id="email" type="email" autocomplete="email" placeholder="Your email address"><button class="btn blue" onclick="sendEmailOTP()">Send verification code</button><input id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit email code"><button class="btn gold" onclick="verifyEmailOTP()">Verify code and continue</button><p id="loginMsg" class="small" aria-live="polite"></p><p class="small">Use the latest code sent to your inbox. Email OTP delivery requires the Supabase email template to contain the token variable {{ .Token }}.</p></div>
 
 
 <div class="card"><h2>⚙️ Settings — Supabase + HMRC + Dark Mode</h2>
