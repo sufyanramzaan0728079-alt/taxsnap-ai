@@ -35,9 +35,64 @@ async function saveSB(){
     localStorage.setItem('taxsnap_sb_url',u);
     localStorage.setItem('taxsnap_sb_key',k);
     SB=client;
-    if(msg)msg.textContent='Supabase authentication client configured. Receipt, income, mileage and vault cloud sync are NOT enabled in this build.';
+    if(msg)msg.textContent='Supabase client configured. Sign in with email OTP; cloud sync also requires the TaxSnap user_data SQL migration.';
   }catch(e){if(msg)msg.textContent='Supabase setup failed: '+(e?.message||String(e));}
 }
+
+
+let taxSnapCloudHydrating=false;
+const taxSnapDataKeys={taxsnap_v3:'receipts',taxsnap_incomes:'incomes',taxsnap_trips:'trips',taxsnap_vault:'vault'};
+async function syncLocalDataToCloud(){
+  if(!SB)return;
+  const {data:{session},error:sessionError}=await SB.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!session?.user?.id)return;
+  const userId=session.user.id;
+  const {data:rows,error}=await SB.from('user_data').select('data_type,data').eq('user_id',userId);
+  if(error)throw error;
+  const names=['receipts','incomes','trips','vault'];
+  taxSnapCloudHydrating=true;
+  try{
+    if(rows&&rows.length){
+      for(const row of rows){const key=Object.keys(taxSnapDataKeys).find(k=>taxSnapDataKeys[k]===row.data_type);if(key)localStorage.setItem(key,JSON.stringify(row.data));}
+      if(typeof receipts!=='undefined')receipts=safeParse('taxsnap_v3');
+      if(typeof incomes!=='undefined')incomes=safeParse('taxsnap_incomes');
+      if(typeof trips!=='undefined')trips=safeParse('taxsnap_trips');
+      if(typeof vault!=='undefined')vault=safeParse('taxsnap_vault');
+      try{render();renderIncome();renderTrips();renderVault();renderDashboardExtra();}catch(e){}
+    }else{
+      const values={
+        receipts:safeParse('taxsnap_v3'),
+        incomes:safeParse('taxsnap_incomes'),
+        trips:safeParse('taxsnap_trips'),
+        vault:safeParse('taxsnap_vault')
+      };
+      const payload=names.map(data_type=>({user_id:userId,data_type,data:values[data_type]}));
+      const {error:writeError}=await SB.from('user_data').upsert(payload,{onConflict:'user_id,data_type'});
+      if(writeError)throw writeError;
+    }
+  }finally{taxSnapCloudHydrating=false;}
+}
+(function installTaxSnapCloudWriteThrough(){
+  const originalSetItem=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(key,value){
+    originalSetItem.call(this,key,value);
+    const data_type=taxSnapDataKeys[key];
+    if(!data_type||taxSnapCloudHydrating||!SB)return;
+    Promise.resolve().then(async()=>{
+      try{
+        const {data:{session}}=await SB.auth.getSession();
+        if(!session?.user?.id)return;
+        const parsed=JSON.parse(value);
+        const {error}=await SB.from('user_data').upsert(
+          {user_id:session.user.id,data_type,data:parsed,updated_at:new Date().toISOString()},
+          {onConflict:'user_id,data_type'}
+        );
+        if(error)console.error('TaxSnap cloud sync failed:',error.message);
+      }catch(err){console.error('TaxSnap cloud sync failed:',err?.message||err);}
+    });
+  };
+})();
 
 function saveHMRC(){let v=document.getElementById('hmrcId').value.trim();if(!v){document.getElementById('hmrcMsg').innerText='Please paste your HMRC Client ID from HMRC Developer Hub.';return}localStorage.setItem('taxsnap_hmrc_id',v);document.getElementById('hmrcMsg').innerText='Saved HMRC Client ID: '+v+' — Still Future: Live MTD filing needs HMRC approval. CSV export works now.';}
 function savePaddle(){let v=document.getElementById('paddleLink').value.trim();if(!v||!v.startsWith('https://')){document.getElementById('paddleMsg').innerText='Please paste a full Paddle Checkout link starting with https://';return}localStorage.setItem('taxsnap_paddle_link',v);document.getElementById('paddleMsg').innerText='Saved Paddle link: '+v+' — Tap Open Paddle Checkout to test.';}
