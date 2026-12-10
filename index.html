@@ -30,6 +30,20 @@ async function syncLocalDataToCloud(){
   if(sessionError)throw sessionError;
   if(!session?.user?.id)return;
   const userId=session.user.id;
+  const ownerKey='taxsnap_local_owner';
+  const previousOwner=localStorage.getItem(ownerKey);
+  if(previousOwner&&previousOwner!==userId){
+    taxSnapCloudHydrating=true;
+    try{
+      for(const key of Object.keys(taxSnapDataKeys)){
+        const current=localStorage.getItem(key);
+        if(current!==null)localStorage.setItem('taxsnap_cache_'+previousOwner+'_'+key,current);
+        const cached=localStorage.getItem('taxsnap_cache_'+userId+'_'+key);
+        localStorage.setItem(key,cached||'[]');
+      }
+    }finally{taxSnapCloudHydrating=false;}
+  }
+  localStorage.setItem(ownerKey,userId);
   const {data:rows,error}=await SB.from('user_data').select('data_type,data').eq('user_id',userId);
   if(error)throw error;
   const names=['receipts','incomes','trips','vault'];
