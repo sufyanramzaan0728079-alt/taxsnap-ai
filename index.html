@@ -321,7 +321,7 @@ function openTaxSnapApp(){
   const app=document.getElementById('app');
   if(gate)gate.classList.add('hidden');
   if(app)app.classList.remove('hidden');
-  try{render();}catch(e){}
+  try{render();renderIncome();showTab('dashboard');}catch(e){}
 }
 async function routeAfterSplash(){
   document.getElementById('splash')?.classList.add('hidden');
