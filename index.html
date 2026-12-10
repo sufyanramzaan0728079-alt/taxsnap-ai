@@ -22,27 +22,6 @@ const TAXSNAP_SUPABASE_URL='https://ivtgidrzyxnkoqueelqy.supabase.co';
 const TAXSNAP_SUPABASE_KEY='sb_publishable_EnVSJSd4bLEBXRVjAzK5Yw_7FBAZql_';
 let SB=(window.supabase&&TAXSNAP_SUPABASE_URL&&TAXSNAP_SUPABASE_KEY)?window.supabase.createClient(TAXSNAP_SUPABASE_URL,TAXSNAP_SUPABASE_KEY):null;
 function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
-async function saveSB(){
-  const u=(document.getElementById('sbUrl')?.value||'').trim();
-  const k=(document.getElementById('sbKey')?.value||'').trim();
-  const msg=document.getElementById('sbMsg');
-  if(!u||!k){if(msg)msg.textContent='Enter the Supabase project URL and publishable/anon key.';return;}
-  let parsed;try{parsed=new URL(u);}catch(e){if(msg)msg.textContent='Invalid Supabase URL.';return;}
-  if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.supabase.co')){if(msg)msg.textContent='Use your HTTPS Supabase project URL.';return;}
-  if(k.length<20){if(msg)msg.textContent='The key looks incomplete. Use only the publishable/anon key, never service_role.';return;}
-  if(!window.supabase){if(msg)msg.textContent='Supabase library did not load. Check your connection and reload.';return;}
-  try{
-    const client=window.supabase.createClient(u,k);
-    const result=await client.auth.getSession();
-    if(result.error)throw result.error;
-    localStorage.setItem('taxsnap_sb_url',u);
-    localStorage.setItem('taxsnap_sb_key',k);
-    SB=client;
-    if(msg)msg.textContent='Supabase client configured. Sign in with email OTP; cloud sync also requires the TaxSnap user_data SQL migration.';
-  }catch(e){if(msg)msg.textContent='Supabase setup failed: '+(e?.message||String(e));}
-}
-
-
 let taxSnapCloudHydrating=false;
 const taxSnapDataKeys={taxsnap_v3:'receipts',taxsnap_incomes:'incomes',taxsnap_trips:'trips',taxsnap_vault:'vault'};
 async function syncLocalDataToCloud(){
@@ -126,10 +105,6 @@ async function syncLocalDataToCloud(){
   };
 })();
 
-function saveHMRC(){let v=document.getElementById('hmrcId').value.trim();if(!v){document.getElementById('hmrcMsg').innerText='Please paste your HMRC Client ID from HMRC Developer Hub.';return}localStorage.setItem('taxsnap_hmrc_id',v);document.getElementById('hmrcMsg').innerText='Saved HMRC Client ID: '+v+' — Still Future: Live MTD filing needs HMRC approval. CSV export works now.';}
-function savePaddle(){let v=document.getElementById('paddleLink').value.trim();if(!v||!v.startsWith('https://')){document.getElementById('paddleMsg').innerText='Please paste a full Paddle Checkout link starting with https://';return}localStorage.setItem('taxsnap_paddle_link',v);document.getElementById('paddleMsg').innerText='Saved Paddle link: '+v+' — Tap Open Paddle Checkout to test.';}
-function openPaddle(){let v=(document.getElementById('paddleLink').value.trim()||localStorage.getItem('taxsnap_paddle_link')||'');if(!v){document.getElementById('paddleMsg').innerText='No Paddle link yet. Create a Product in Paddle, paste its Checkout link above, then Save.';return}window.open(v,'_blank','noopener,noreferrer');}
-function loadHMRC_Paddle(){try{let h=localStorage.getItem('taxsnap_hmrc_id');if(h&&document.getElementById('hmrcId')){document.getElementById('hmrcId').value=h;document.getElementById('hmrcMsg').innerText='Saved HMRC Client ID: '+h+' — Still Future: Live MTD filing needs HMRC approval.'}let pl=localStorage.getItem('taxsnap_paddle_link');if(pl&&document.getElementById('paddleLink')){document.getElementById('paddleLink').value=pl;document.getElementById('paddleMsg').innerText='Saved Paddle link: '+pl+' — Tap Open Paddle Checkout to test.'}}catch(e){}}
 function calcVAT(){let tot=parseFloat(document.getElementById('amount').value||0);let r=document.getElementById('vatRate').value;let v=r==='standard'?tot/6:r==='reduced'?tot*0.05/1.05:r==='sales'?tot*0.08:0;document.getElementById('vatAmt').value=v.toFixed(2)}
 async function doOCR(inp){let f=inp.files[0];if(!f)return; let n=f.name.toLowerCase(); if(n.endsWith('.json')){alert('This is a backup JSON file - please use STEP 2 Restore (Choose File) for JSON, not Scan. Scan is for receipt photos (JPG/PNG).'); inp.value=''; return;} if(n.endsWith('.pdf')){alert('PDF cannot be OCRed here - please take a photo of the receipt (JPG/PNG) or type it manually.'); inp.value=''; return;}let st=document.getElementById('ocrStatus');st.innerText='🔍 OCR reading... (Tesseract, on-device) + Image Enhance: Contrast ↑ | Please take a clear photo, flat, full receipt in frame.';try{let url=URL.createObjectURL(f);let {data:{text}}=await Tesseract.recognize(url,'eng');let lines=text.split('\n').map(s=>s.trim()).filter(Boolean);let totalM=null;for(let ln of lines){if(/total/i.test(ln)&&!/subtotal/i.test(ln)&&!/cash/i.test(ln)&&!/change/i.test(ln)){let mm=ln.match(/(\d+[.,]\d{2})/);if(mm){totalM=mm[1].replace(',','.');break}}}if(!totalM){document.getElementById('ocrStatus').innerText='No TOTAL line found - Total NOT auto-filled. Type the Total yourself. Never assume biggest number is Total.';}if(totalM)document.getElementById('amount').value=totalM;let vendorLine=lines.find(s=>!/date|total|subtotal|gst|vat|items|thank|change|cash|paid/i.test(s)&&/[A-Za-z]{3,}/.test(s));if(vendorLine)document.getElementById('vendor').value=vendorLine.replace(/[^A-Za-z0-9 &.-]/g,'').trim();let dateM=text.match(/(\d{1,2})\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s*(\d{4})/i)||text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);if(dateM){let el=document.getElementById('rdate');if(el){if(dateM[2]&&isNaN(dateM[2])){let mon={JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12'};let mm=mon[dateM[2].toUpperCase().slice(0,3)];el.value=dateM[3]+'-'+mm+'-'+dateM[1].padStart(2,'0')}else{let dd=dateM[1].padStart(2,'0'),mm=dateM[2].padStart(2,'0'),yy=dateM[3];el.value=yy+'-'+mm+'-'+dd}}}let vatM=text.match(/VAT[^\d]*(\d+[.,]\d{2})/i)||text.match(/GST[^\d]*(\d+[.,]\d{2})/i);if(vatM){let ve=document.getElementById('vatAmt');if(ve)ve.value=vatM[1]}calcVAT();document.getElementById('preview').innerHTML='<img src="'+url+'" style="width:100%;border-radius:12px">';let v=document.getElementById('vendor').value||'',a=document.getElementById('amount').value||'',d=document.getElementById('rdate')?.value||'';st.innerHTML='✅ OCR Done — PLEASE CHECK BEFORE SAVE:<br>Vendor: '+(v||'❌ Missing — type it')+'<br>Total: '+(a||'❌ Missing — type it')+'<br>Date: '+(d||'❌ Missing — pick it')+'<br>⚠️ If any is wrong, correct it, then Save. OCR can make mistakes - always check before Save. OCR can make mistakes - always check Amount, Date and Supplier before Save. Currency is NOT auto-detected reliably - check it yourself. Retake if wrong. Retake a clear photo if wrong.';if(!v||!a||!d){st.innerHTML+='<br>🔴 Some fields missing — please fill them manually.'}}catch(e){document.getElementById('ocrStatus').innerText='OCR failed — Please enter manually. Take a clear, flat, well-lit photo and try again.'}} function delReceipt(i){if(confirm('Delete this receipt?')){receipts.splice(i,1);localStorage.setItem('taxsnap_v3',JSON.stringify(receipts));render()}}
 function editReceipt(i){let r=receipts[i];let nv=prompt('Vendor?',r.v);if(nv==null)return;let na=parseFloat(prompt('Amount?',r.a)||r.a);r.v=nv;r.a=na;localStorage.setItem('taxsnap_v3',JSON.stringify(receipts));render()}
