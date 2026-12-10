@@ -63,7 +63,7 @@ async function syncLocalDataToCloud(){
       const remote=(rows||[]).find(row=>row.data_type===data_type);
       const remoteRaw=remote&&Array.isArray(remote.data)?remote.data:[];
       const remoteContainsImages=data_type==='vault'&&remoteRaw.some(item=>item&&typeof item.img==='string');
-      const remoteValues=data_type==='vault'?remoteRaw.map(({img,...metadata})=>metadata):remoteRaw;
+      const remoteValues=data_type==='vault'?remoteRaw.map(item=>{if(!item||typeof item!=='object')return {};const {img,...metadata}=item;return metadata;}):remoteRaw;
       const merged=remote?[...remoteValues]:[];
       for(const item of localValues[data_type]){
         const fingerprint=JSON.stringify(item);
