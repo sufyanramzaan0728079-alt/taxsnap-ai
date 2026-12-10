@@ -1,5 +1,8 @@
 name: Build APK
 on: [push]
+concurrency:
+  group: taxsnap-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,6 +15,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-taxsnap-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-taxsnap-gradle-
       - name: Package complete web app
         run: |
           set -euo pipefail
@@ -43,7 +54,7 @@ jobs:
       - run: npx cap init TaxSnapAI com.taxsnap.ai --web-dir=www
       - run: npx cap add android
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         with:
           name: TaxSnap-APK
