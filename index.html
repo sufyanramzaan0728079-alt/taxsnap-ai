@@ -61,13 +61,15 @@ async function syncLocalDataToCloud(){
   try{
     for(const data_type of names){
       const remote=(rows||[]).find(row=>row.data_type===data_type);
-      const remoteValues=remote&&Array.isArray(remote.data)?remote.data:[];
+      const remoteRaw=remote&&Array.isArray(remote.data)?remote.data:[];
+      const remoteContainsImages=data_type==='vault'&&remoteRaw.some(item=>item&&typeof item.img==='string');
+      const remoteValues=data_type==='vault'?remoteRaw.map(({img,...metadata})=>metadata):remoteRaw;
       const merged=remote?[...remoteValues]:[];
       for(const item of localValues[data_type]){
         const fingerprint=JSON.stringify(item);
         if(!merged.some(existing=>JSON.stringify(existing)===fingerprint))merged.push(item);
       }
-      if(!remote||merged.length!==remoteValues.length){
+      if(!remote||merged.length!==remoteValues.length||remoteContainsImages){
         rowsToWrite.push({user_id:userId,data_type,data:merged,updated_at:new Date().toISOString()});
       }
       if(data_type==='vault'){
