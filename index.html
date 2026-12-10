@@ -67,7 +67,7 @@ async function syncLocalDataToCloud(){
     receipts:safeParse('taxsnap_v3'),
     incomes:safeParse('taxsnap_incomes'),
     trips:safeParse('taxsnap_trips'),
-    vault:localVault.map(({img,...metadata})=>metadata)
+    vault:localVault.filter(item=>item&&typeof item==='object').map(({img,...metadata})=>metadata)
   };
   const rowsToWrite=[];
   taxSnapCloudHydrating=true;
@@ -114,7 +114,7 @@ async function syncLocalDataToCloud(){
         const {data:{session}}=await SB.auth.getSession();
         if(!session?.user?.id)return;
         const parsed=JSON.parse(value);
-        const cloudData=data_type==='vault'&&Array.isArray(parsed)?parsed.map(({img,...metadata})=>metadata):parsed;
+        const cloudData=data_type==='vault'&&Array.isArray(parsed)?parsed.filter(item=>item&&typeof item==='object').map(({img,...metadata})=>metadata):parsed;
         const {error}=await SB.from('user_data').upsert(
           {user_id:session.user.id,data_type,data:cloudData,updated_at:new Date().toISOString()},
           {onConflict:'user_id,data_type'}
