@@ -18,7 +18,10 @@
 <meta name="twitter:image" content="https://taxsnap-ai-one.vercel.app/icon.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TaxSnap AI","applicationCategory":"FinanceApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"description":"Free receipt scanner and expense tracker for self-employed in UK and USA. Scan receipts with OCR, track income, mileage and expenses, monthly and annual reports, one-tap backup.","url":"https://taxsnap-ai-one.vercel.app/"}</script><link rel="icon" type="image/png" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-let SB=null;function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
+const TAXSNAP_SUPABASE_URL='https://ivtgidrzyxnkoqueelqy.supabase.co';
+const TAXSNAP_SUPABASE_KEY='sb_publishable_EnVSJSd4bLEBXRVjAzK5Yw_7FBAZql_';
+let SB=(window.supabase&&TAXSNAP_SUPABASE_URL&&TAXSNAP_SUPABASE_KEY)?window.supabase.createClient(TAXSNAP_SUPABASE_URL,TAXSNAP_SUPABASE_KEY):null;
+function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
 async function saveSB(){
   const u=(document.getElementById('sbUrl')?.value||'').trim();
   const k=(document.getElementById('sbKey')?.value||'').trim();
@@ -51,26 +54,34 @@ async function syncLocalDataToCloud(){
   const {data:rows,error}=await SB.from('user_data').select('data_type,data').eq('user_id',userId);
   if(error)throw error;
   const names=['receipts','incomes','trips','vault'];
+  const keyByType={receipts:'taxsnap_v3',incomes:'taxsnap_incomes',trips:'taxsnap_trips',vault:'taxsnap_vault'};
+  const remoteTypes=new Set((rows||[]).map(row=>row.data_type));
+  const localValues={
+    receipts:safeParse('taxsnap_v3'),
+    incomes:safeParse('taxsnap_incomes'),
+    trips:safeParse('taxsnap_trips'),
+    vault:safeParse('taxsnap_vault')
+  };
+  const missingRows=[];
   taxSnapCloudHydrating=true;
   try{
-    if(rows&&rows.length){
-      for(const row of rows){const key=Object.keys(taxSnapDataKeys).find(k=>taxSnapDataKeys[k]===row.data_type);if(key)localStorage.setItem(key,JSON.stringify(row.data));}
-      if(typeof receipts!=='undefined')receipts=safeParse('taxsnap_v3');
-      if(typeof incomes!=='undefined')incomes=safeParse('taxsnap_incomes');
-      if(typeof trips!=='undefined')trips=safeParse('taxsnap_trips');
-      if(typeof vault!=='undefined')vault=safeParse('taxsnap_vault');
-      try{render();renderIncome();renderTrips();renderVault();renderDashboardExtra();}catch(e){}
-    }else{
-      const values={
-        receipts:safeParse('taxsnap_v3'),
-        incomes:safeParse('taxsnap_incomes'),
-        trips:safeParse('taxsnap_trips'),
-        vault:safeParse('taxsnap_vault')
-      };
-      const payload=names.map(data_type=>({user_id:userId,data_type,data:values[data_type]}));
-      const {error:writeError}=await SB.from('user_data').upsert(payload,{onConflict:'user_id,data_type'});
+    for(const data_type of names){
+      const remote=(rows||[]).find(row=>row.data_type===data_type);
+      if(remote){
+        localStorage.setItem(keyByType[data_type],JSON.stringify(Array.isArray(remote.data)?remote.data:[]));
+      }else{
+        missingRows.push({user_id:userId,data_type,data:localValues[data_type]});
+      }
+    }
+    if(missingRows.length){
+      const {error:writeError}=await SB.from('user_data').upsert(missingRows,{onConflict:'user_id,data_type'});
       if(writeError)throw writeError;
     }
+    if(typeof receipts!=='undefined')receipts=safeParse('taxsnap_v3').filter(x=>x&&typeof x==='object');
+    if(typeof incomes!=='undefined')incomes=safeParse('taxsnap_incomes').filter(x=>x&&typeof x==='object');
+    if(typeof trips!=='undefined')trips=safeParse('taxsnap_trips').filter(x=>x&&typeof x==='object');
+    if(typeof vault!=='undefined')vault=safeParse('taxsnap_vault').filter(x=>x&&typeof x==='object');
+    try{render();renderIncome();renderTrips();renderVault();renderDashboardExtra();}catch(e){console.error('TaxSnap dashboard refresh failed:',e);}
   }finally{taxSnapCloudHydrating=false;}
 }
 (function installTaxSnapCloudWriteThrough(){
@@ -127,7 +138,7 @@ async function sendEmailOTP(){
   const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
   const msg=document.getElementById('loginMsg');
   if(!SB){if(msg)msg.textContent='Supabase is not configured. Ask the app administrator to finish setup.';return;}
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
   if(msg)msg.textContent='Sending verification code…';
   try{
     const {error}=await SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});
@@ -340,7 +351,7 @@ function calcRealTax(profit, c){
 }
 function renderDashboardExtra(){
   try{
-    let inc=0; try{inc=JSON.parse(localStorage.getItem('taxsnap_income')||'[]').reduce((s,x)=>s+(x.a||0),0)}catch(e){}
+    let inc=Array.isArray(incomes)?incomes.reduce((s,x)=>s+toBase(Number(x.a)||0,x.cur||cur),0):0;
     let exp=receipts.reduce((s,r)=>s+(r.a||0),0);
     let profit=inc-exp;
     let tx=calcRealTax(profit, typeof country!=='undefined'?country:'UK');
