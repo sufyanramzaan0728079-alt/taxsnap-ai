@@ -440,23 +440,7 @@ render();renderIncome();
 </footer>
 <script>try{var splashPreload=new Image();splashPreload.src='splash.png';}catch(e){}</script>
 <script>document.addEventListener('DOMContentLoaded',function(){try{assignPages();showTab('home');}catch(e){}});</script>
-<script>
-// V14 Auto-Connect: URL is prefilled (ivtg project). If Key was saved before, auto-connect on load.
-document.addEventListener('DOMContentLoaded', async function(){
-  try{
-    var u = document.getElementById('sbUrl'); if(u && !u.value) u.value='https://ivtgidrzyxnkoqueelqy.supabase.co';
-    var savedKey = localStorage.getItem('taxsnap_sb_key');
-    var savedUrl = localStorage.getItem('taxsnap_sb_url') || 'https://ivtgidrzyxnkoqueelqy.supabase.co';
-    if(savedKey && window.supabase && typeof saveSB==='function'){
-      var kEl=document.getElementById('sbKey'); if(kEl) kEl.value=savedKey;
-      if(u) u.value=savedUrl;
-      await saveSB();
-    } else {
-      var msg=document.getElementById('sbMsg'); if(msg && !savedKey) msg.innerText='Supabase URL is prefilled (ivtg project). Paste your Publishable Key once, tap Connect - it will stay saved and auto-connect next time.';
-    }
-  }catch(e){}
-});
-</script>
+
 <script>
 /* TaxSnap AI V2 reliability layer. All user-provided text is escaped before HTML insertion. */
 (function(){
