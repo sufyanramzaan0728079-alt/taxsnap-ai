@@ -792,7 +792,7 @@ render();renderIncome();
   };
 
   // Keep account credentials separate from records; make unsupported sync claims explicit.
-  document.querySelectorAll('#incomeExtra input, #incomeExtra select').forEach(el=>{el.disabled=true;});
+  // Income Tracker entries are enabled; only the unused monthly estimate field below stays disabled.
   if($('income'))$('income').disabled=true;
   const sbMessage=$('sbMsg');
   if(sbMessage&&!SB)sbMessage.textContent='Supabase sign-in is optional. Local records are stored on this device; cloud record sync is not configured.';
