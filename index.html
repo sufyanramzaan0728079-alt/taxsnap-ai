@@ -23,6 +23,7 @@ const TAXSNAP_SUPABASE_KEY='sb_publishable_EnVSJSd4bLEBXRVjAzK5Yw_7FBAZql_';
 let SB=(window.supabase&&TAXSNAP_SUPABASE_URL&&TAXSNAP_SUPABASE_KEY)?window.supabase.createClient(TAXSNAP_SUPABASE_URL,TAXSNAP_SUPABASE_KEY):null;
 function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
 let taxSnapCloudHydrating=false;
+let taxSnapLocalIsolationReady=true;
 const taxSnapDataKeys={taxsnap_v3:'receipts',taxsnap_incomes:'incomes',taxsnap_trips:'trips',taxsnap_vault:'vault'};
 async function syncLocalDataToCloud(){
   if(!SB)return;
@@ -31,19 +32,31 @@ async function syncLocalDataToCloud(){
   if(!session?.user?.id)return;
   const userId=session.user.id;
   const ownerKey='taxsnap_local_owner';
+  const pendingKey='taxsnap_switch_pending_from';
   const previousOwner=localStorage.getItem(ownerKey);
-  if(previousOwner&&previousOwner!==userId){
-    taxSnapCloudHydrating=true;
-    try{
+  taxSnapLocalIsolationReady=false;
+  taxSnapCloudHydrating=true;
+  try{
+    if(previousOwner&&previousOwner!==userId){
+      if(localStorage.getItem(pendingKey)!==previousOwner){
+        for(const key of Object.keys(taxSnapDataKeys)){
+          const current=localStorage.getItem(key);
+          if(current!==null)localStorage.setItem('taxsnap_cache_'+previousOwner+'_'+key,current);
+        }
+        localStorage.setItem(pendingKey,previousOwner);
+      }
       for(const key of Object.keys(taxSnapDataKeys)){
-        const current=localStorage.getItem(key);
-        if(current!==null)localStorage.setItem('taxsnap_cache_'+previousOwner+'_'+key,current);
         const cached=localStorage.getItem('taxsnap_cache_'+userId+'_'+key);
+        localStorage.removeItem(key);
         localStorage.setItem(key,cached||'[]');
       }
-    }finally{taxSnapCloudHydrating=false;}
-  }
-  localStorage.setItem(ownerKey,userId);
+    }
+    localStorage.setItem(ownerKey,userId);
+    localStorage.removeItem(pendingKey);
+    taxSnapLocalIsolationReady=true;
+  }catch(isolationError){
+    throw new Error('Could not safely separate this device data between accounts. Free up device storage, then sign in again.');
+  }finally{taxSnapCloudHydrating=false;}
   const {data:rows,error}=await SB.from('user_data').select('data_type,data').eq('user_id',userId);
   if(error)throw error;
   const names=['receipts','incomes','trips','vault'];
@@ -176,7 +189,7 @@ async function verifyEmailOTP(){
     if(error)throw error;
     if(!data?.session){if(msg)msg.textContent='Code accepted but no session was returned. Try signing in again.';return;}
     if(msg)msg.textContent='Email verified. Signed in as '+em+'.';
-    if(typeof syncLocalDataToCloud==='function'){try{await syncLocalDataToCloud();if(msg)msg.textContent+=' Your records were synced.';}catch(syncError){if(msg)msg.textContent+=' Cloud sync needs setup: '+(syncError?.message||String(syncError));}}
+    if(typeof syncLocalDataToCloud==='function'){try{await syncLocalDataToCloud();if(msg)msg.textContent+=' Your records were synced.';}catch(syncError){if(msg)msg.textContent+=' Cloud sync needs setup: '+(syncError?.message||String(syncError));if(!taxSnapLocalIsolationReady)return;}}
     openTaxSnapApp();
   }catch(e){if(msg)msg.textContent='Code verification failed: '+(e?.message||String(e));}
 }
@@ -328,6 +341,11 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 function openTaxSnapApp(){
   const gate=document.getElementById('accountGate');
   const app=document.getElementById('app');
+  if(!taxSnapLocalIsolationReady){
+    if(gate)gate.classList.remove('hidden');
+    const msg=document.getElementById('loginMsg');if(msg)msg.textContent='Device storage could not safely separate accounts. Free up storage and sign in again.';
+    return;
+  }
   if(gate)gate.classList.add('hidden');
   if(app)app.classList.remove('hidden');
   try{render();renderIncome();showTab('dashboard');}catch(e){}
@@ -338,7 +356,10 @@ async function routeAfterSplash(){
     const {data:{session},error}=SB?await SB.auth.getSession():{data:{session:null},error:null};
     if(error)throw error;
     if(session){
-      try{await syncLocalDataToCloud();}catch(syncError){console.error('TaxSnap cloud sync needs setup:',syncError?.message||syncError);}
+      try{await syncLocalDataToCloud();}catch(syncError){
+        console.error('TaxSnap cloud sync needs setup:',syncError?.message||syncError);
+        if(!taxSnapLocalIsolationReady){document.getElementById('accountGate')?.classList.remove('hidden');const msg=document.getElementById('loginMsg');if(msg)msg.textContent=syncError?.message||'Device storage could not safely separate accounts.';return;}
+      }
       openTaxSnapApp();
     }else document.getElementById('accountGate')?.classList.remove('hidden');
   }catch(e){
