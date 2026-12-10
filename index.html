@@ -55,26 +55,30 @@ async function syncLocalDataToCloud(){
   if(error)throw error;
   const names=['receipts','incomes','trips','vault'];
   const keyByType={receipts:'taxsnap_v3',incomes:'taxsnap_incomes',trips:'taxsnap_trips',vault:'taxsnap_vault'};
-  const remoteTypes=new Set((rows||[]).map(row=>row.data_type));
   const localValues={
     receipts:safeParse('taxsnap_v3'),
     incomes:safeParse('taxsnap_incomes'),
     trips:safeParse('taxsnap_trips'),
     vault:safeParse('taxsnap_vault')
   };
-  const missingRows=[];
+  const rowsToWrite=[];
   taxSnapCloudHydrating=true;
   try{
     for(const data_type of names){
       const remote=(rows||[]).find(row=>row.data_type===data_type);
-      if(remote){
-        localStorage.setItem(keyByType[data_type],JSON.stringify(Array.isArray(remote.data)?remote.data:[]));
-      }else{
-        missingRows.push({user_id:userId,data_type,data:localValues[data_type]});
+      const remoteValues=remote&&Array.isArray(remote.data)?remote.data:[];
+      const merged=remote?[...remoteValues]:[];
+      for(const item of localValues[data_type]){
+        const fingerprint=JSON.stringify(item);
+        if(!merged.some(existing=>JSON.stringify(existing)===fingerprint))merged.push(item);
       }
+      if(!remote||merged.length!==remoteValues.length){
+        rowsToWrite.push({user_id:userId,data_type,data:merged,updated_at:new Date().toISOString()});
+      }
+      localStorage.setItem(keyByType[data_type],JSON.stringify(merged));
     }
-    if(missingRows.length){
-      const {error:writeError}=await SB.from('user_data').upsert(missingRows,{onConflict:'user_id,data_type'});
+    if(rowsToWrite.length){
+      const {error:writeError}=await SB.from('user_data').upsert(rowsToWrite,{onConflict:'user_id,data_type'});
       if(writeError)throw writeError;
     }
     if(typeof receipts!=='undefined')receipts=safeParse('taxsnap_v3').filter(x=>x&&typeof x==='object');
@@ -217,7 +221,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <p class="small" style="margin:8px 0">🧾 Bills & Receipts • 🏨 Hotel Invoices • 🛵 Delivery Records • 📁 Business Documents</p>
 <p style="margin:8px 0;font-size:13px;color:#fde68a"><b>UK & USA • Self-Employed • Delivery Drivers • Freelancers</b></p>
 <div style="background:#1e293b;padding:10px 18px;border-radius:999px;display:inline-block">Loading… Please Wait</div>
-<div style="background:#1e293b;border:1px solid #fbbf24;border-radius:14px;padding:10px 14px;margin:10px auto;max-width:360px"><b style="color:#fbbf24">👤 Founder & Creator</b><br><b style="font-size:18px">Sufyan Ali</b><br><span style="color:#cbd5e1;font-size:13px">TaxSnap AI ka Founder<br>“I built this app for myself — now it's for everyone.”</span></div><p class="small" style="margin-top:6px">Made by Sufyan Ali • Support: sufyanramzaan0728079@gmail.com</p>
+<p class="small" style="margin-top:6px">Made by Sufyan Ali • Support: sufyanramzaan0728079@gmail.com</p>
 <p class="small" style="color:#64748b">Early Access • Free</p>
 </div>
 </div>
@@ -248,7 +252,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan Receipt</button><button class="btn blue" onclick="showTab('dashboard')">📊 Open Dashboard</button></div>
 <p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b></p></div>
 
-<div class="card" style="border:2px solid #fbbf24"><h2>👤 My Role — Founder Story</h2><p><b>Sufyan Ali — Founder & Creator</b></p><p class="small">I built this app with my own hard work. There was no light in my village, my phone battery was at 7%, friends left — but I did not give up. TaxSnap AI is my dream — for self-employed people, delivery drivers and freelancers in the UK & USA — so their accounts are easy to manage.<br><br><b>My Role:</b> Founder • Idea • Design • Testing • Support — I did everything myself. This app is my identity.</p></div><div class="grid">
+<div class="grid">
 <div class="card"><h3>🇬🇧 UK / 🇺🇸 USA</h3><p class="small">Choose your country. Currency & tax year change automatically.</p><div style="display:flex;gap:8px"><button class="pill on" id="ukBtn" onclick="setCountry('UK')">🇬🇧 UK • £</button><button class="pill" id="usBtn" onclick="setCountry('USA')">🇺🇸 USA • $</button></div><p id="countryInfo" class="small">UK • £ GBP • Tax Year 2026/27</p></div>
 <div class="card"><h3>💰 Income Tracker — Net Profit Before Tax</h3><p class="small">Add your income — otherwise Net Profit will always show as negative. Income and Expenses are separate.</p><input id="incAmt" type="number" placeholder="Amount — e.g. 2500"><select id="incType"><option>Salary</option><option>Delivery Earning</option><option>Tips</option><option>Freelance</option><option>Other Income</option></select><select id="incCur"><option>£ GBP</option><option>$ USD</option><option>€ EUR</option></select><button class="btn gold" onclick="addIncome()">+ Add Income</button><div id="incomeList"></div><p><b>Total Income:</b> <span id="totalIncome">£0.00</span> • <b>Total Expenses:</b> <span id="totalExp2">£0.00</span> • <b>Net Profit = Income - Expenses:</b> <span id="netProfit" style="color:#4ade80">£0.00</span></p><p class="small">Tax estimate status: <b id="taxReserve">£0</b> • After-tax profit status: <b id="afterTax">£0</b></p><label>Monthly income input (tax estimate unavailable in this build)</label><input id="income" type="number" placeholder="e.g. 2500" oninput="calc()"></div>
 
@@ -316,8 +320,10 @@ async function routeAfterSplash(){
   try{
     const {data:{session},error}=SB?await SB.auth.getSession():{data:{session:null},error:null};
     if(error)throw error;
-    if(session)openTaxSnapApp();
-    else document.getElementById('accountGate')?.classList.remove('hidden');
+    if(session){
+      try{await syncLocalDataToCloud();}catch(syncError){console.error('TaxSnap cloud sync needs setup:',syncError?.message||syncError);}
+      openTaxSnapApp();
+    }else document.getElementById('accountGate')?.classList.remove('hidden');
   }catch(e){
     const gate=document.getElementById('accountGate');
     if(gate)gate.classList.remove('hidden');
