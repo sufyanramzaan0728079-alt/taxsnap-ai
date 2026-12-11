@@ -165,36 +165,26 @@ function renderVault(){document.getElementById('vaultList').innerHTML=vault.leng
 function downloadAllDocs(){alert('Vault me '+vault.length+' documents + '+receipts.length+' receipts. Download: JSON export se sab milega.');exportJSON()}
 try{renderTrips();renderVault()}catch(e){}
 
-async function sendEmailOTP(){
+async function sendSignInLink(){
   const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
   const msg=document.getElementById('loginMsg');
   if(!SB){if(msg)msg.textContent='Supabase is not configured. Ask the app administrator to finish setup.';return;}
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
-  if(msg)msg.textContent='Sending verification code…';
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
+  if(msg)msg.textContent='Sending secure sign-in link…';
   try{
-    const {error}=await SB.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});
+    const {error}=await SB.auth.signInWithOtp({
+      email:em,
+      options:{
+        shouldCreateUser:true,
+        emailRedirectTo:'https://taxsnap-ai-one.vercel.app/'
+      }
+    });
     if(error)throw error;
-    if(msg)msg.textContent='Code request sent. Check your inbox and spam folder, then enter the latest code.';
-  }catch(e){if(msg)msg.textContent='Could not send code: '+(e?.message||String(e));}
+    if(msg)msg.textContent='Sign-in link sent. Open the latest email on this device. The link will return you to TaxSnap AI.';
+  }catch(e){if(msg)msg.textContent='Could not send sign-in link: '+(e?.message||String(e));}
 }
-async function verifyEmailOTP(){
-  const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
-  const token=(document.getElementById('otpCode')?.value||'').trim();
-  const msg=document.getElementById('loginMsg');
-  if(!SB){if(msg)msg.textContent='Supabase is not configured.';return;}
-  if(!em||!/^[0-9]{6,8}$/.test(token)){if(msg)msg.textContent='Enter your email and the verification code.';return;}
-  if(msg)msg.textContent='Verifying code…';
-  try{
-    const {data,error}=await SB.auth.verifyOtp({email:em,token,type:'email'});
-    if(error)throw error;
-    if(!data?.session){if(msg)msg.textContent='Code accepted but no session was returned. Try signing in again.';return;}
-    if(msg)msg.textContent='Email verified. Signed in as '+em+'.';
-    if(typeof syncLocalDataToCloud==='function'){try{await syncLocalDataToCloud();if(msg)msg.textContent+=' Your records were synced.';}catch(syncError){if(msg)msg.textContent+=' Cloud sync needs setup: '+(syncError?.message||String(syncError));if(!taxSnapLocalIsolationReady)return;}}
-    openTaxSnapApp();
-  }catch(e){if(msg)msg.textContent='Code verification failed: '+(e?.message||String(e));}
-}
-async function doLogin(){return sendEmailOTP();}
-async function doSignup(){return sendEmailOTP();}
+async function doLogin(){return sendSignInLink();}
+async function doSignup(){return sendSignInLink();}
 async function doReset(){let em=document.getElementById('email').value;if(!SB||!em){alert('Email Enter + Supabase Connect ');return}let {error}=await SB.auth.resetPasswordForEmail(em);document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Reset email sent to '+em+' — inbox check .'}
 async function doLogout(){
   if(SB){const {error}=await SB.auth.signOut();if(error)throw error;}
@@ -259,18 +249,16 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 </div>
 </div>
 
-<!-- EMAIL OTP ACCOUNT GATE -->
+<!-- EMAIL MAGIC-LINK ACCOUNT GATE -->
 <div id="accountGate" class="top hidden">
 <div class="wrap" style="width:100%;max-width:520px">
 <h2>TaxSnap AI</h2>
-<p class="small">Sign in or create your account with your email. Your personal dashboard opens after verification.</p>
+<p class="small">Sign in or create your account with your email. Your personal dashboard opens after you verify the sign-in link sent to your inbox.</p>
 <div class="card"><h2>🔐 Login / Register</h2>
 <input id="email" type="email" autocomplete="email" placeholder="Your email address">
-<button class="btn blue" onclick="sendEmailOTP()">Send verification code</button>
-<input id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Email verification code">
-<button class="btn gold" onclick="verifyEmailOTP()">Verify code and continue</button>
+<button class="btn blue" onclick="sendSignInLink()">Send sign-in link</button>
 <p id="loginMsg" class="small" aria-live="polite"></p>
-<p class="small">New email addresses are registered automatically. Use the latest code sent to your inbox. The Supabase email template must contain {{ .Token }}.</p>
+<p class="small">New email addresses are registered automatically. Open the latest TaxSnap AI sign-in link on this device to continue.</p>
 </div>
 </div>
 </div>
