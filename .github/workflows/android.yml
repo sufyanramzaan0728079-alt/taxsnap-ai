@@ -51,9 +51,41 @@ jobs:
           PY
       - run: npm init -y
       - run: npm install @capacitor/core@6.2.2 @capacitor/cli@6.2.2 @capacitor/android@6.2.2
+      - run: npm install @capacitor/app@6.0.2
       - run: npx cap init TaxSnapAI com.taxsnap.ai --web-dir=www
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Configure Android magic-link deep link
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = {'android': 'http://schemas.android.com/apk/res/android'}
+          activity = None
+          for candidate in root.findall('.//activity'):
+              for filt in candidate.findall('intent-filter'):
+                  actions = [a.get('{http://schemas.android.com/apk/res/android}name') for a in filt.findall('action')]
+                  categories = [c.get('{http://schemas.android.com/apk/res/android}name') for c in filt.findall('category')]
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      activity = candidate
+                      break
+              if activity is not None:
+                  break
+          if activity is None:
+              raise SystemExit('Could not find Android launcher activity')
+          tag = '{http://schemas.android.com/apk/res/android}'
+          intent = ET.SubElement(activity, 'intent-filter')
+          ET.SubElement(intent, 'action', {tag+'name': 'android.intent.action.VIEW'})
+          ET.SubElement(intent, 'category', {tag+'name': 'android.intent.category.DEFAULT'})
+          ET.SubElement(intent, 'category', {tag+'name': 'android.intent.category.BROWSABLE'})
+          ET.SubElement(intent, 'data', {tag+'scheme': 'taxsnap', tag+'host': 'auth-callback'})
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Configured taxsnap://auth-callback')
+          PY
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
         with:
