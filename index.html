@@ -295,6 +295,37 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 .hidden{display:none!important}.pill{padding:8px 12px;border-radius:999px;background:#1e293b;border:1px solid #334155;cursor:pointer}.pill.on{background:#fbbf24;color:#111;border-color:#fbbf24}
 .price{font-size:34px;font-weight:900}.small{color:#94a3b8;font-size:13px;line-height:1.5}
 
+/* Compact premium dashboard: tighter cards, shorter labels, less scrolling */
+.compact-dashboard{padding:14px;margin:10px 0 16px;border-radius:19px}
+.compact-dashboard .dash-topline{align-items:center;margin-bottom:12px;gap:8px}
+.compact-dashboard .dash-eyebrow{font-size:8px;letter-spacing:1.5px;margin-bottom:3px}
+.compact-dashboard .dash-topline h2{font-size:23px}
+.compact-dashboard .dash-period{font-size:8px;padding:5px 8px}
+.compact-dashboard .dash-kpis{gap:7px}
+.compact-dashboard .dash-kpi{padding:11px 10px;border-radius:13px}
+.compact-dashboard .dash-kpi-label{font-size:9px;letter-spacing:.8px}
+.compact-dashboard .dash-kpi strong{font-size:20px;margin:7px 0 1px}
+.compact-dashboard .dash-kpi .dash-not-calculated{font-size:14px}
+.compact-dashboard .dash-kpi-note,.compact-dashboard .dash-subtitle{display:none}
+.compact-dashboard .dash-actions{gap:7px;margin:10px 0}
+.compact-dashboard .dash-action{padding:9px 6px;border-radius:11px;font-size:11px;gap:5px}
+.compact-dashboard .dash-action span{font-size:14px}
+.compact-dashboard .dash-panels{gap:8px}
+.compact-dashboard .dash-panel{padding:11px;margin-bottom:8px;border-radius:14px}
+.compact-dashboard .dash-panel h3{font-size:13px}
+.compact-dashboard .dash-chart{min-height:94px;margin-top:5px;padding-top:5px}
+.compact-dashboard .dash-categories{padding-top:5px;font-size:11px}
+.compact-dashboard .dash-categories>div{padding:5px 0!important}
+.compact-dashboard .dash-recent-content{margin-top:6px;font-size:11px;line-height:1.55}
+.compact-dashboard .dash-disclaimer{font-size:9px;margin-top:6px}
+@media(max-width:700px){
+ .compact-dashboard{padding:12px;margin:8px 0 12px}
+ .compact-dashboard .dash-kpi{padding:10px 9px}
+ .compact-dashboard .dash-kpi strong{font-size:18px}
+ .compact-dashboard .dash-actions{margin:8px 0}
+ .compact-dashboard .dash-panel{padding:10px}
+ .compact-dashboard .dash-chart{min-height:88px}
+}
 /* Premium midnight-navy and gold dashboard */
 .premium-dashboard{--navy:#080e1c;--panel:#101a2b;--panel2:#142238;--gold:#d9b66b;--gold2:#f0d79a;--muted:#91a0b6;background:radial-gradient(ellipse at 85% 0%,rgba(190,151,76,.12),transparent 36%),#080e1c;border:1px solid #26344a;border-radius:24px;padding:clamp(16px,3vw,28px);margin:16px 0 24px;color:#f5f3ed;box-shadow:0 20px 55px rgba(0,0,0,.25)}
 .premium-dashboard *{box-sizing:border-box}.dash-topline{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:22px}.dash-eyebrow{font-size:10px;letter-spacing:2.2px;color:var(--gold);font-weight:800;margin-bottom:8px}.dash-topline h2{font-size:clamp(23px,4vw,30px);line-height:1.15;margin:0;color:#fff;letter-spacing:-.6px}.dash-subtitle{margin:7px 0 0;color:var(--muted);font-size:13px}.dash-period{border:1px solid #665638;border-radius:99px;padding:7px 10px;color:var(--gold2);font-size:9px;letter-spacing:1px;white-space:nowrap}
@@ -355,26 +386,26 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div class="card"><h3>🧾 Scan Receipt</h3><p class="small">Upload a receipt photo. TaxSnap will read the amount, date and shop for you. You can check and edit before saving.</p><input type="file" id="ocrFile" accept="image/*"><button class="btn blue" onclick="testOCR()">Scan Receipt</button><p id="ocrOut" class="small"></p><p class="small">Tip: Take a clear, straight photo in good light for best results.</p></div>
 </div>
 
-<section id="dashboard" class="premium-dashboard">
-  <div class="dash-topline"><div><div class="dash-eyebrow">TAXSNAP AI / OVERVIEW</div><h2>Your financial overview</h2><p class="dash-subtitle">A clear view of the records you have saved.</p></div><span class="dash-period" id="dashPeriod">CURRENT RECORDS</span></div>
+<section id="dashboard" class="premium-dashboard compact-dashboard">
+  <div class="dash-topline"><div><div class="dash-eyebrow">TAXSNAP AI</div><h2>Overview</h2></div><span class="dash-period" id="dashPeriod">LIVE RECORDS</span></div>
   <div class="dash-kpis">
-    <article class="dash-kpi"><span class="dash-kpi-label">TOTAL INCOME</span><strong id="dashTotalIncome">$0.00</strong><span class="dash-kpi-note">Saved income entries</span></article>
-    <article class="dash-kpi"><span class="dash-kpi-label">TOTAL EXPENSES</span><strong id="dashTotalExpenses">$0.00</strong><span class="dash-kpi-note">Saved receipt records</span></article>
-    <article class="dash-kpi dash-kpi-featured"><span class="dash-kpi-label">NET PROFIT</span><strong id="dashNetProfit">$0.00</strong><span class="dash-kpi-note">Income minus expenses</span></article>
-    <article class="dash-kpi"><span class="dash-kpi-label">TAX RESERVE</span><strong class="dash-not-calculated">Not calculated</strong><span class="dash-kpi-note">No tax estimate is generated</span></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">INCOME</span><strong id="dashTotalIncome">$0.00</strong></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">EXPENSES</span><strong id="dashTotalExpenses">$0.00</strong></article>
+    <article class="dash-kpi dash-kpi-featured"><span class="dash-kpi-label">NET PROFIT</span><strong id="dashNetProfit">$0.00</strong></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">TAX RESERVE</span><strong class="dash-not-calculated">Not set</strong></article>
   </div>
   <div class="dash-actions">
-    <button type="button" class="dash-action dash-action-primary" onclick="showTab('scan')"><span>＋</span> Scan receipt</button>
-    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('incomeExtra')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>↗</span> Add income</button>
-    <button type="button" class="dash-action" onclick="showTab('scan')"><span>−</span> Add expense</button>
+    <button type="button" class="dash-action dash-action-primary" onclick="showTab('scan')"><span>＋</span> Scan</button>
+    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('incomeExtra')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>↗</span> Income</button>
+    <button type="button" class="dash-action" onclick="showTab('scan')"><span>−</span> Expense</button>
     <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('reports')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>▤</span> Reports</button>
   </div>
   <div class="dash-panels">
-    <article class="dash-panel dash-cash"><div class="dash-panel-head"><div><h3>Cash flow</h3><p>Income and expenses over the last six months</p></div><span class="dash-live-dot">SAVED DATA</span></div><div id="cashFlowChart" class="dash-chart"><span class="dash-empty">No transactions in the last six months.</span></div><div class="dash-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></article>
-    <article class="dash-panel"><div class="dash-panel-head"><div><h3>Expense categories</h3><p>Breakdown from saved receipts</p></div></div><div id="catChart" class="dash-categories"><span class="dash-empty">No expense categories yet.</span></div></article>
+    <article class="dash-panel dash-cash"><div class="dash-panel-head"><h3>Cash flow</h3></div><div id="cashFlowChart" class="dash-chart"><span class="dash-empty">No transactions yet.</span></div><div class="dash-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></article>
+    <article class="dash-panel"><div class="dash-panel-head"><h3>Categories</h3></div><div id="catChart" class="dash-categories"><span class="dash-empty">No expenses yet.</span></div></article>
   </div>
-  <article class="dash-panel dash-recent"><div class="dash-panel-head"><div><h3>Recent activity</h3><p>Your latest saved income and expense records</p></div><button type="button" class="dash-text-button" onclick="showTab('receipts')">View records →</button></div><div id="dashRecent" class="dash-recent-content">No transactions yet.</div></article>
-  <p class="dash-disclaimer">TaxSnap AI organizes your records. Tax liability, tax reserve, HMRC MTD filing and IRS filing are not calculated or submitted by this version.</p>
+  <article class="dash-panel dash-recent"><div class="dash-panel-head"><h3>Recent</h3><button type="button" class="dash-text-button" onclick="showTab('receipts')">View all →</button></div><div id="dashRecent" class="dash-recent-content">No activity yet.</div></article>
+  <p class="dash-disclaimer">Records only. Tax calculations and tax filing are not available.</p>
 </section>
 <div class="card"><h3>📅 Tax Deadlines</h3><p class="small" id="deadlines">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. These are reminders only, not official HMRC/IRS filings.</p>
 <h3>🤖 Smart Tips</h3><textarea id="aiQ" rows="2" placeholder="Ask: How much can I claim for travel?"></textarea><button class="btn gold" onclick="askAI()">Get Smart Tip</button><p id="aiA" class="small"></p></div>
