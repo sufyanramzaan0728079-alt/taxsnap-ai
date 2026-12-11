@@ -282,6 +282,17 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 .onb-img{width:100%;border-radius:16px;max-height:52vh;object-fit:cover}.dots{letter-spacing:6px;color:#94a3b8}
 .hidden{display:none!important}.pill{padding:8px 12px;border-radius:999px;background:#1e293b;border:1px solid #334155;cursor:pointer}.pill.on{background:#fbbf24;color:#111;border-color:#fbbf24}
 .price{font-size:34px;font-weight:900}.small{color:#94a3b8;font-size:13px;line-height:1.5}
+
+/* Premium midnight-navy and gold dashboard */
+.premium-dashboard{--navy:#080e1c;--panel:#101a2b;--panel2:#142238;--gold:#d9b66b;--gold2:#f0d79a;--muted:#91a0b6;background:radial-gradient(ellipse at 85% 0%,rgba(190,151,76,.12),transparent 36%),#080e1c;border:1px solid #26344a;border-radius:24px;padding:clamp(16px,3vw,28px);margin:16px 0 24px;color:#f5f3ed;box-shadow:0 20px 55px rgba(0,0,0,.25)}
+.premium-dashboard *{box-sizing:border-box}.dash-topline{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:22px}.dash-eyebrow{font-size:10px;letter-spacing:2.2px;color:var(--gold);font-weight:800;margin-bottom:8px}.dash-topline h2{font-size:clamp(23px,4vw,30px);line-height:1.15;margin:0;color:#fff;letter-spacing:-.6px}.dash-subtitle{margin:7px 0 0;color:var(--muted);font-size:13px}.dash-period{border:1px solid #665638;border-radius:99px;padding:7px 10px;color:var(--gold2);font-size:9px;letter-spacing:1px;white-space:nowrap}
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dash-kpi{min-width:0;padding:16px 14px;border:1px solid #29384e;border-radius:17px;background:linear-gradient(145deg,#142238,#0e1828)}.dash-kpi-label{display:block;font-size:9px;letter-spacing:1.25px;color:#aab5c6;font-weight:800}.dash-kpi strong{display:block;margin:12px 0 7px;font-size:clamp(18px,2.5vw,25px);line-height:1.1;overflow-wrap:anywhere;color:#fff;font-variant-numeric:tabular-nums}.dash-kpi-note{font-size:10px;color:#8291a8}.dash-kpi-featured{background:linear-gradient(145deg,#d9b66b,#b38b43);border-color:#f0d79a;color:#151a22}.dash-kpi-featured .dash-kpi-label,.dash-kpi-featured strong,.dash-kpi-featured .dash-kpi-note{color:#171b23}.dash-kpi .dash-not-calculated{font-size:16px;color:#f0d79a}
+.dash-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0}.dash-action{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 8px;border-radius:13px;border:1px solid #33435b;background:#142238;color:#e9edf3;font-weight:700;font-size:12px;cursor:pointer}.dash-action span{font-size:16px;color:var(--gold2)}.dash-action-primary{background:var(--gold);border-color:var(--gold);color:#171b23}.dash-action-primary span{color:#171b23}
+.dash-panels{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}.dash-panel{min-width:0;background:linear-gradient(145deg,#111d30,#0d1727);border:1px solid #29384e;border-radius:18px;padding:17px;margin:0 0 12px}.dash-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.dash-panel h3{font-size:15px;margin:0;color:#fff}.dash-panel-head p{font-size:11px;color:var(--muted);margin:5px 0 0}.dash-live-dot{font-size:9px;letter-spacing:1px;color:#b9c7d8;white-space:nowrap}.dash-chart{display:flex;align-items:flex-end;gap:8px;min-height:130px;margin-top:14px;padding:12px 4px 0;background:transparent!important}.dash-chart>div{flex:1}.dash-chart small{font-size:10px!important;color:#9aa9bd!important}.dash-legend{display:flex;gap:18px;margin-top:8px;color:#aeb9c8;font-size:10px}.dash-legend span{display:flex;align-items:center;gap:6px}.dash-legend i{width:7px;height:7px;border-radius:50%;display:inline-block}.legend-income{background:#d9b66b}.legend-expense{background:#6e8db5}.dash-categories{padding-top:14px;color:#d7deea;font-size:12px}.dash-categories>div{border-bottom:1px solid #26364b!important;padding:9px 0!important}.dash-empty{color:#8493a8;font-size:12px;line-height:1.5}.dash-recent{margin-top:0}.dash-recent-content{margin-top:14px;color:#cbd5e1;font-size:12px;line-height:1.8;overflow-wrap:anywhere}.dash-text-button{background:none;border:0;color:var(--gold2);font-size:11px;font-weight:700;cursor:pointer}.dash-disclaimer{margin:12px 2px 0;color:#7f8da2;font-size:10px;line-height:1.6}
+#dashboard{scroll-margin-top:16px}#app .card,#app .grid>.card{border-color:#26344a}
+@media(max-width:700px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-panels{grid-template-columns:1fr}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-topline{align-items:flex-start}.dash-period{font-size:8px;padding:6px 8px}.dash-kpi{padding:14px 12px}.dash-chart{min-height:118px}}
+@media(max-width:360px){.dash-topline{display:block}.dash-period{display:inline-block;margin-top:12px}}
+
 </style></head>
 <body>
 
@@ -332,16 +343,27 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div class="card"><h3>🧾 Scan Receipt</h3><p class="small">Upload a receipt photo. TaxSnap will read the amount, date and shop for you. You can check and edit before saving.</p><input type="file" id="ocrFile" accept="image/*"><button class="btn blue" onclick="testOCR()">Scan Receipt</button><p id="ocrOut" class="small"></p><p class="small">Tip: Take a clear, straight photo in good light for best results.</p></div>
 </div>
 
-<div id="dashboard" style="background:#0f172a;border-radius:16px;padding:12px;margin:12px 0;color:#fff">
-<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:18px;color:#fbbf24">Dashboard - Your Real Data</h2><div style='font-size:11px;color:#fbbf24'>Your numbers start at 0 and grow as you add receipts.</div><span style="background:#f59e0b;color:#000;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px">UK 2026/27 • USA 76c</span></div>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px">
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px"><div class="small">Total Income</div><div id="dashTotalIncome" style="font-size:20px;font-weight:800">£0.00</div></div>
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px"><div class="small">Total Expenses</div><div id="dashTotalExpenses" style="font-size:20px;font-weight:800">£0.00</div></div>
-<div style="background:#f59e0b;color:#111;border-radius:12px;padding:12px"><div style="font-size:12px">Net Profit</div><div id="dashNetProfit" style="font-size:20px;font-weight:800">£0.00</div></div>
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px"><div class="small">Receipts • Total Spent</div><div style="font-size:16px"><b id="totalCount">0</b> • <b id="totalSpent">£0.00</b></div></div>
-</div>
-
-</div>
+<section id="dashboard" class="premium-dashboard">
+  <div class="dash-topline"><div><div class="dash-eyebrow">TAXSNAP AI / OVERVIEW</div><h2>Your financial overview</h2><p class="dash-subtitle">A clear view of the records you have saved.</p></div><span class="dash-period" id="dashPeriod">CURRENT RECORDS</span></div>
+  <div class="dash-kpis">
+    <article class="dash-kpi"><span class="dash-kpi-label">TOTAL INCOME</span><strong id="dashTotalIncome">$0.00</strong><span class="dash-kpi-note">Saved income entries</span></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">TOTAL EXPENSES</span><strong id="dashTotalExpenses">$0.00</strong><span class="dash-kpi-note">Saved receipt records</span></article>
+    <article class="dash-kpi dash-kpi-featured"><span class="dash-kpi-label">NET PROFIT</span><strong id="dashNetProfit">$0.00</strong><span class="dash-kpi-note">Income minus expenses</span></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">TAX RESERVE</span><strong class="dash-not-calculated">Not calculated</strong><span class="dash-kpi-note">No tax estimate is generated</span></article>
+  </div>
+  <div class="dash-actions">
+    <button type="button" class="dash-action dash-action-primary" onclick="showTab('scan')"><span>＋</span> Scan receipt</button>
+    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('incomeExtra')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>↗</span> Add income</button>
+    <button type="button" class="dash-action" onclick="showTab('scan')"><span>−</span> Add expense</button>
+    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('reports')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>▤</span> Reports</button>
+  </div>
+  <div class="dash-panels">
+    <article class="dash-panel dash-cash"><div class="dash-panel-head"><div><h3>Cash flow</h3><p>Income and expenses over the last six months</p></div><span class="dash-live-dot">SAVED DATA</span></div><div id="cashFlowChart" class="dash-chart"><span class="dash-empty">No transactions in the last six months.</span></div><div class="dash-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></article>
+    <article class="dash-panel"><div class="dash-panel-head"><div><h3>Expense categories</h3><p>Breakdown from saved receipts</p></div></div><div id="catChart" class="dash-categories"><span class="dash-empty">No expense categories yet.</span></div></article>
+  </div>
+  <article class="dash-panel dash-recent"><div class="dash-panel-head"><div><h3>Recent activity</h3><p>Your latest saved income and expense records</p></div><button type="button" class="dash-text-button" onclick="showTab('receipts')">View records →</button></div><div id="dashRecent" class="dash-recent-content">No transactions yet.</div></article>
+  <p class="dash-disclaimer">TaxSnap AI organizes your records. Tax liability, tax reserve, HMRC MTD filing and IRS filing are not calculated or submitted by this version.</p>
+</section>
 <div class="card"><h3>📅 Tax Deadlines</h3><p class="small" id="deadlines">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. These are reminders only, not official HMRC/IRS filings.</p>
 <h3>🤖 Smart Tips</h3><textarea id="aiQ" rows="2" placeholder="Ask: How much can I claim for travel?"></textarea><button class="btn gold" onclick="askAI()">Get Smart Tip</button><p id="aiA" class="small"></p></div>
 
