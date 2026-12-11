@@ -165,6 +165,58 @@ function renderVault(){document.getElementById('vaultList').innerHTML=vault.leng
 function downloadAllDocs(){alert('Vault me '+vault.length+' documents + '+receipts.length+' receipts. Download: JSON export se sab milega.');exportJSON()}
 try{renderTrips();renderVault()}catch(e){}
 
+// Handle Supabase magic-link return from Android App Links / custom URL scheme.
+let taxSnapAuthCallbackRunning=false;
+async function handleTaxSnapAuthCallback(rawUrl){
+  if(!SB||taxSnapAuthCallbackRunning||!rawUrl)return;
+  taxSnapAuthCallbackRunning=true;
+  const msg=document.getElementById('loginMsg');
+  try{
+    const callbackUrl=new URL(rawUrl);
+    const query=callbackUrl.searchParams;
+    const hash=new URLSearchParams(callbackUrl.hash.replace(/^#/,''));
+    let result=null;
+    const accessToken=hash.get('access_token');
+    const refreshToken=hash.get('refresh_token');
+    const code=query.get('code');
+    const tokenHash=query.get('token_hash');
+    const type=query.get('type')||'magiclink';
+    if(accessToken&&refreshToken){
+      result=await SB.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+    }else if(code){
+      result=await SB.auth.exchangeCodeForSession(code);
+    }else if(tokenHash){
+      result=await SB.auth.verifyOtp({token_hash:tokenHash,type});
+    }else{
+      throw new Error('The sign-in link did not contain a usable verification token. Request a new link.');
+    }
+    if(result.error)throw result.error;
+    const {data:{session},error:sessionError}=await SB.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session)throw new Error('Email verification finished, but no active session was returned.');
+    if(msg)msg.textContent='Email verified. Loading your private dashboard…';
+    await syncLocalDataToCloud();
+    openTaxSnapApp();
+  }catch(e){
+    console.error('TaxSnap auth callback failed:',e);
+    const gate=document.getElementById('accountGate');
+    if(gate)gate.classList.remove('hidden');
+    if(msg)msg.textContent='Sign-in verification failed: '+(e?.message||String(e))+' Please request a fresh link.';
+  }finally{taxSnapAuthCallbackRunning=false;}
+}
+async function installTaxSnapDeepLinkHandler(){
+  const App=window.Capacitor?.Plugins?.App;
+  if(!App)return;
+  try{
+    await App.addListener('appUrlOpen',event=>{
+      if(event?.url)handleTaxSnapAuthCallback(event.url);
+    });
+    const launch=await App.getLaunchUrl();
+    if(launch?.url)await handleTaxSnapAuthCallback(launch.url);
+  }catch(e){console.error('TaxSnap deep-link listener could not start:',e);}
+}
+installTaxSnapDeepLinkHandler();
+
 async function sendSignInLink(){
   const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
   const msg=document.getElementById('loginMsg');
@@ -176,7 +228,7 @@ async function sendSignInLink(){
       email:em,
       options:{
         shouldCreateUser:true,
-        emailRedirectTo:'https://taxsnap-ai-one.vercel.app/'
+        emailRedirectTo:'taxsnap://auth-callback'
       }
     });
     if(error)throw error;
