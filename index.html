@@ -205,15 +205,27 @@ async function handleTaxSnapAuthCallback(rawUrl){
   }finally{taxSnapAuthCallbackRunning=false;}
 }
 async function installTaxSnapDeepLinkHandler(){
-  const App=window.Capacitor?.Plugins?.App;
-  if(!App)return;
+  const Cap=window.Capacitor;
+  if(!Cap||Cap.isNativePlatform?.()!==true)return;
   try{
-    await App.addListener('appUrlOpen',event=>{
-      if(event?.url)handleTaxSnapAuthCallback(event.url);
+    // Capacitor 6 plugins must be registered in the WebView before their
+    // native bridge methods can be called. The legacy Plugins map is fallback only.
+    const App=typeof Cap.registerPlugin==='function'
+      ?Cap.registerPlugin('App')
+      :Cap.Plugins?.App;
+    if(!App||typeof App.addListener!=='function'){
+      throw new Error('The native App plugin is not available in this build.');
+    }
+    await App.addListener('appUrlOpen',async event=>{
+      if(event?.url)await handleTaxSnapAuthCallback(event.url);
     });
     const launch=await App.getLaunchUrl();
     if(launch?.url)await handleTaxSnapAuthCallback(launch.url);
-  }catch(e){console.error('TaxSnap deep-link listener could not start:',e);}
+  }catch(e){
+    console.error('TaxSnap deep-link listener could not start:',e);
+    const msg=document.getElementById('loginMsg');
+    if(msg)msg.textContent='App sign-in callback could not start. Please close and reopen the app, then request a fresh link.';
+  }
 }
 installTaxSnapDeepLinkHandler();
 
