@@ -651,8 +651,8 @@ function assignPages(){
     else{
       const t=(c.innerText||'').slice(0,320);
       if(/Your Receipts, Sorted in Seconds/.test(t))page='home';
-      else if(/AI Tax Insights|Monthly Report|Annual Tax Report|Smart Mileage Tracker/.test(t))page='reports';
-      else if(/Document Vault|Currency and Recordkeeping|Help Centre|Backup \/ Restore|Support \+ Privacy|Settings & Support/.test(t))page='settings';
+      else if(/AI Tax Insights|Expense Reports|Monthly Report|Annual Tax Report|Smart Mileage Tracker/.test(t))page='reports';
+      else if(/Document Vault|Currency and Recordkeeping|Help Centre|Backup \/ Restore|Support \+ Privacy|Settings/.test(t))page='settings';
     }
     c.dataset.page=page;
   });
