@@ -407,7 +407,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div id="accountGate" class="top hidden">
 <div class="wrap" style="width:100%;max-width:520px">
 <h2>TaxSnap AI</h2>
-<p class="small">Sign in or create your account with your email. Your personal dashboard opens after you verify the sign-in link sent to your inbox.</p>
+<p class="small">Sign in or create your account with your email. Your personal dashboard opens after you open the secure sign-in link sent to your inbox.</p>
 <div class="card"><h2>🔐 Login / Register</h2>
 <input id="email" type="email" autocomplete="email" placeholder="Your email address">
 <button class="btn blue" onclick="sendSignInLink()">Send sign-in link</button>
@@ -460,30 +460,30 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 
 <div class="card"><h3>💳 Pricing — Honest, No Hidden Charge</h3><div class="grid"><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Free</b><div class="price">£0</div><p class="small">10 scans / month • Dashboard • CSV export</p><button class="btn ghost" onclick="alert('Free plan - Early Access All Free.  — start scanning!')">Start Free</button></div><div style="border:2px solid #fbbf24;border-radius:14px;padding:14px;background:#1c1917"><b>Pro ⭐ Most Popular</b><div class="price">$9.99<span style="font-size:14px">/mo</span></div><p class="small">Receipt OCR • Basic recordkeeping • Local backup</p><button class="btn gold" onclick="alert('Pro coming soon — payment via Paddle/Stripe after launch. No charge today. Support: sufyanramzaan0728079@gmail.com')">Get Pro — Coming Soon</button></div><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Business</b><div class="price">Contact us</div><p class="small">Team • Multi-user • Priority export</p><button class="btn ghost" onclick="alert('Business coming soon')">Contact Support</button></div></div><p class="small">No UK bank needed to use Free plan. Paid launch only after testing. Support: sufyanramzaan0728079@gmail.com</p></div>
 
-<div class="card" id="scan"><h2>📸 Scan Receipt — Real OCR (Tesseract)</h2><input type="file" id="receiptFile" accept="image/*" capture="environment" onchange="doOCR(this)"><p id="ocrStatus" class="small">Multiple receipt upload (Gallery + Camera) • PDF receipt: upload image of PDF page • Camera → OCR → Auto Vendor / Total / VAT → Check → Save. Blurry / Duplicate warning included.</p><div id="preview"></div><input id="vendor" placeholder="Vendor — e.g. Tesco / Walmart"><input id="amount" type="number" placeholder="Total Amount"><select id="receiptCur"><option>£ GBP — UK Locked</option><option>$ USD — USA Locked</option><option>€ EUR — Convert to Base</option></select><p class="small" id="curNote">🔒 Currency Lock: UK = £ only, USA = $ only. If the receipt is in €, it will convert to Base using the Conversion Rate — £ + € + $ will not be added directly.</p><label>Conversion Rate (1 € = ? Base)</label><input id="fxRate" type="number" value="0.85" step="0.01" oninput="render()"><input id="rdate" type="date"><select id="cat"><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><label>VAT Rate</label><select id="vatRate" onchange="calcVAT()"><option value="standard">Standard 20% — UK (Total/6)</option><option value="zero">Zero-rated 0%</option><option value="exempt">Exempt 0%</option><option value="reduced">Reduced 5%</option><option value="sales">USA Sales Tax</option></select><input id="vatAmt" type="number" placeholder="VAT Amount (Auto)"><input id="miles" type="number" placeholder="Miles for this trip (optional)"><button class="btn gold" onclick="saveReceipt()">💾 Save Receipt — Duplicate Check</button><p class="small">Saved receipts stay in this App. Duplicate vendor+amount+date = warning.</p></div>
+<div class="card" id="scan"><h2>📸 Scan Receipt — Real OCR (Tesseract)</h2><input type="file" id="receiptFile" accept="image/*" capture="environment" onchange="doOCR(this)"><p id="ocrStatus" class="small">Multiple receipt upload (Gallery + Camera) • PDF receipt: upload image of PDF page • Camera → OCR → Auto Vendor / Total / VAT → Check → Save. Blurry / Duplicate warning included.</p><div id="preview"></div><input id="vendor" placeholder="Vendor — e.g. Tesco / Walmart"><input id="amount" type="number" placeholder="Total Amount"><select id="receiptCur"><option>£ GBP — UK Locked</option><option>$ USD — USA Locked</option><option>€ EUR — Convert to Base</option></select><p class="small" id="curNote">Choose the currency shown on each receipt. Other currencies are converted to your selected base currency using the rate below.</p><label>Conversion Rate (1 € = ? Base)</label><input id="fxRate" type="number" value="0.85" step="0.01" oninput="render()"><input id="rdate" type="date"><select id="cat"><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><label>VAT / Sales Tax shown on receipt (optional)</label><input id="vatAmt" type="number" placeholder="Enter amount printed on receipt"><input id="miles" type="number" placeholder="Miles for this trip (optional)"><button class="btn gold" onclick="saveReceipt()">💾 Save Receipt — Duplicate Check</button><p class="small">Saved receipts stay in this App. Duplicate vendor+amount+date = warning.</p></div>
 
-<div class="card" id="incomeExtra"><h2>💰 Income Tracker — Basic Entries</h2><p class="small">Basic income entries are active. Recurring schedules, refunds, reimbursements, supplier workflows and audit history are not implemented in this version.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="incRecur"><option>One-time</option><option>Recurring Monthly</option><option>Recurring Weekly</option></select><select id="incBizPers"><option>Business</option><option>Personal</option></select><select id="incPay"><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>PayPal / Stripe</option></select><input id="incSupplier" placeholder="Supplier / Client — e.g. Tesco / Client Name"><input id="incCatCustom" placeholder="Custom Category — e.g. Software"><select id="incType2"><option>Income</option><option>Expense</option><option>Refund / Credit Note</option><option>Reimbursement</option></select></div><p class="small">The extra accounting controls shown here are inactive in V2. Use the basic income entry above.</p></div><div class="card" id="securityLegal"><h2>🔒 Security, Payments & Legal — Setup Status</h2><p class="small"><b>Fair-Use:</b> This build has no active paid-plan enforcement or scan quota service. OCR runs in the browser and results must be reviewed by the user.</p><p class="small"><b>Payments:</b> Paid subscriptions, payment verification, billing webhooks and automatic Pro activation are not implemented in this build. Do not advertise paid access as active until a verified server-side billing integration is deployed.</p><p class="small"><b>Security status:</b> App records are currently stored in this browser/device. Supabase sign-in setup does not sync receipt, income, trip or vault records. Database RLS, private storage buckets, server-side rate limits and in-app account deletion must be configured and tested separately before production use. Never put a Supabase service-role key in this website.</p><p class="small"><b>Legal & Privacy:</b> Review the current Privacy Policy for the actual data flows in this version. Local browser records are not automatically uploaded or deleted from a cloud database. Confirm your legal basis, retention periods and processor arrangements before public launch.</p><p class="small"><b>Testing:</b> Do not enter confidential customer or financial records into a public test deployment until authentication, database access controls, backup and deletion workflows have been independently configured and tested.</p><p class="small"><b>Design:</b> Long page split into 5 tabs: Home / Scan / Receipts / Dashboard / Settings — so user is not overwhelmed.</p></div><div class="card" id="reportsFull"><h2>📄 Reports & Document Vault</h2><p class="small">Monthly and annual receipt summaries • Receipt CSV/PDF • Mileage CSV • Local JSON backup</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="genReport()">📊 Monthly Report</button><button class="btn ghost" onclick="genAnnualReport()">📅 Annual Tax Report</button><button class="btn ghost" onclick="exportCSV()">📥 Receipts CSV</button><button class="btn ghost" onclick="exportPDF()">📄 Receipt PDF</button><button class="btn ghost" onclick="exportMileage()">🚗 Mileage Report</button><button class="btn ghost" onclick="exportJSON()">📦 Backup JSON</button><button class="btn ghost" onclick="genReport()">📈 Monthly Expense Report</button></div><p class="small">Monthly and annual reports summarize saved receipt entries. Vault images are stored separately and can be included in a V2 JSON backup. Restore Backup: Settings → Backup → Restore.</p><p class="small"><b>UK:</b> Receipt records and CSV export. <b>USA:</b> Receipt records and CSV export. This build does not calculate a complete tax liability or submit tax returns.</p></div><div class="card" id="dashExtra"><h2>📊 Dashboard Overview</h2><p class="small">Tax rules differ by jurisdiction. V2 does not calculate a complete tax liability or prepare tax filings.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><b>Total Income</b><div id="dashIncome2">—</div></div><div><b>Total Expenses</b><div id="dashExp2">—</div></div><div><b>Net Profit</b><div id="dashProfit2">—</div></div><div><b>Illustrative Tax Estimate</b><div id="dashTaxLiab">—</div></div><div><b>Tax Savings / Reserve</b><div id="dashTaxReserve">—</div></div><div><b>VAT Amount Recorded</b><div id="dashVatC">—</div></div><div><b>VAT Recovery Status</b><div id="dashVatP">—</div></div></div><h3 style="margin-top:12px">📈 Monthly Cash Flow Chart</h3><div id="cashFlowChart" style="display:flex;gap:8px;align-items:flex-end;min-height:120px;background:#0f172a;padding:10px;border-radius:10px"><span class="small">No transactions yet.</span></div><p class="small">Bars are calculated from saved income and expense records for the last six months.</p><h3>🥧 Expense Category Chart</h3><div id="catChart" class="small">No expense categories yet. Add a receipt to build this breakdown.</div><h3>🧾 Recent Transactions (Last 5)</h3><div id="dashRecent" class="small">—</div><h3>⚠️ Missing Receipt Alerts</h3><div id="dashMissing" class="small">—</div><h3>📅 Upcoming Tax Deadlines</h3><p class="small">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. Reminders only, not official filings.</p><h3>📊 Monthly vs Yearly Comparison</h3><p class="small">Monthly and annual reports use saved receipts for their stated date range.</p><h3>⚡ Quick Actions</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan</button><button class="btn ghost" onclick="showTab('dashboard')">💰 Add Income</button><button class="btn ghost" onclick="showTab('scan')">🧾 Add Expense</button><button class="btn ghost" onclick="genReport()">📊 Reports</button></div><p class="small">Tax calculations are not available in this build. Verify tax using current official guidance and your own circumstances.</p></div><div class="card" id="receipts"><h2>🧾 Receipts — Search / Filter / Edit / Delete</h2><input id="searchQ" placeholder="Search — Vendor / Category" oninput="render()"><select id="filterCat" onchange="render()"><option value="">All Categories</option><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><div id="list"><p class="small">No receipts yet.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="exportCSV()">⬇ Export CSV</button><button class="btn ghost" onclick="exportPDF()">⬇ Export PDF</button><button class="btn ghost" onclick="exportJSON()">⬇ Export JSON</button><button class="btn ghost" onclick="clearAll()">Clear Receipts</button></div><div id="breakdown" style="margin-top:12px"></div></div>
+<div class="card" id="incomeExtra"><h2>💰 Income Tracker — Basic Entries</h2><p class="small">Basic income entries are active. Recurring schedules, refunds, reimbursements, supplier workflows and audit history are not implemented in this version.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="incRecur"><option>One-time</option><option>Recurring Monthly</option><option>Recurring Weekly</option></select><select id="incBizPers"><option>Business</option><option>Personal</option></select><select id="incPay"><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>PayPal / Stripe</option></select><input id="incSupplier" placeholder="Supplier / Client — e.g. Tesco / Client Name"><input id="incCatCustom" placeholder="Custom Category — e.g. Software"><select id="incType2"><option>Income</option><option>Expense</option><option>Refund / Credit Note</option><option>Reimbursement</option></select></div><p class="small">The extra accounting controls shown here are inactive in V2. Use the basic income entry above.</p></div><div class="card" id="securityLegal"><h2>🔒 Privacy & Data Status</h2><p class="small"><b>Sign-in:</b> Secure email sign-in links are handled by Supabase Auth. Never share a sign-in link with anyone.</p><p class="small"><b>Records:</b> Receipts, income and mileage are stored on this device. If the Supabase database migration is active, records also sync to your signed-in account under row-level security. If sync is unavailable, local records remain on this device.</p><p class="small"><b>Images:</b> OCR is processed in your browser. Receipt previews and Document Vault images are not uploaded to Supabase; only vault file details may sync.</p><p class="small"><b>Not included:</b> Tax calculations, HMRC/IRS filing, paid subscriptions and payment processing are not active in this early-access build.</p><p class="small">Export a backup regularly and store it separately. The local-data control affects this device only; it does not delete cloud account records.</p></div><div class="card" id="reportsFull"><h2>📄 Reports & Document Vault</h2><p class="small">Monthly and annual receipt summaries • Receipt CSV/PDF • Mileage CSV • Local JSON backup</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="genReport()">📊 Monthly Report</button><button class="btn ghost" onclick="genAnnualReport()">📅 Annual Tax Report</button><button class="btn ghost" onclick="exportCSV()">📥 Receipts CSV</button><button class="btn ghost" onclick="exportPDF()">📄 Receipt PDF</button><button class="btn ghost" onclick="exportMileage()">🚗 Mileage Report</button><button class="btn ghost" onclick="exportJSON()">📦 Backup JSON</button><button class="btn ghost" onclick="genReport()">📈 Monthly Expense Report</button></div><p class="small">Monthly and annual reports summarize saved receipt entries. The JSON backup can include vault images within the supported size limit. Restore from Settings → Backup / Restore.</p><p class="small"><b>UK:</b> Receipt records and CSV export. <b>USA:</b> Receipt records and CSV export. This build does not calculate a complete tax liability or submit tax returns.</p></div><div class="card" id="dashExtra"><h2>📊 Dashboard Overview</h2><p class="small">Tax rules differ by jurisdiction. V2 does not calculate a complete tax liability or prepare tax filings.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><b>Total Income</b><div id="dashIncome2">—</div></div><div><b>Total Expenses</b><div id="dashExp2">—</div></div><div><b>Net Profit</b><div id="dashProfit2">—</div></div><div><b>Illustrative Tax Estimate</b><div id="dashTaxLiab">—</div></div><div><b>Tax Savings / Reserve</b><div id="dashTaxReserve">—</div></div><div><b>VAT Amount Recorded</b><div id="dashVatC">—</div></div><div><b>VAT Recovery Status</b><div id="dashVatP">—</div></div></div><h3 style="margin-top:12px">📈 Monthly Cash Flow Chart</h3><div id="cashFlowChart" style="display:flex;gap:8px;align-items:flex-end;min-height:120px;background:#0f172a;padding:10px;border-radius:10px"><span class="small">No transactions yet.</span></div><p class="small">Bars are calculated from saved income and expense records for the last six months.</p><h3>🥧 Expense Category Chart</h3><div id="catChart" class="small">No expense categories yet. Add a receipt to build this breakdown.</div><h3>🧾 Recent Transactions (Last 5)</h3><div id="dashRecent" class="small">—</div><h3>⚠️ Missing Receipt Alerts</h3><div id="dashMissing" class="small">—</div><h3>📅 Upcoming Tax Deadlines</h3><p class="small">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. Reminders only, not official filings.</p><h3>📊 Monthly vs Yearly Comparison</h3><p class="small">Monthly and annual reports use saved receipts for their stated date range.</p><h3>⚡ Quick Actions</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan</button><button class="btn ghost" onclick="showTab('dashboard')">💰 Add Income</button><button class="btn ghost" onclick="showTab('scan')">🧾 Add Expense</button><button class="btn ghost" onclick="genReport()">📊 Reports</button></div><p class="small">Tax calculations are not available in this build. Verify tax using current official guidance and your own circumstances.</p></div><div class="card" id="receipts"><h2>🧾 Receipts — Search / Filter / Edit / Delete</h2><input id="searchQ" placeholder="Search — Vendor / Category" oninput="render()"><select id="filterCat" onchange="render()"><option value="">All Categories</option><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><div id="list"><p class="small">No receipts yet.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="exportCSV()">⬇ Export CSV</button><button class="btn ghost" onclick="exportPDF()">⬇ Export PDF</button><button class="btn ghost" onclick="exportJSON()">⬇ Export JSON</button><button class="btn ghost" onclick="clearAll()">Clear Receipts</button></div><div id="breakdown" style="margin-top:12px"></div></div>
 
 
-<div class="card"><h2>🧠 AI Tax Insights — Monthly Report</h2><p class="small">Monthly expenses summary • Estimated tax breakdown • Business spending trends • Potential missing expenses • AI monthly report</p><button class="btn gold" onclick="genReport()">📊 Generate Monthly Report</button><div id="aiInsights" style="margin-top:12px"></div><p id="missingExp" class="small" style="color:#fbbf24"></p></div>
+<div class="card"><h2>📊 Expense Reports</h2><p class="small">Monthly and annual summaries of saved receipt records. No AI analysis or tax calculation is performed.</p><button class="btn gold" onclick="genReport()">📊 Generate Monthly Report</button><div id="aiInsights" style="margin-top:12px"></div><p id="missingExp" class="small" style="color:#fbbf24"></p></div>
 
-<div class="card"><h2>🚗 Smart Mileage Tracker</h2><p class="small">Trip history • Business / Personal • Mileage expense • Downloadable report • UK 55p/mile (first 10,000, 2026/27 HMRC) then 25p • USA IRS 76¢/mile from 1 Jul 2026 (70¢ before)</p><input id="tripFrom" placeholder="From — e.g. Lahore to Office"><input id="tripTo" placeholder="To — e.g. Client site"><input id="tripMiles" type="number" placeholder="Miles"><select id="tripType"><option>Business</option><option>Personal</option></select><button class="btn gold" onclick="addTrip()">+ Add Trip</button><div id="tripList" style="margin-top:10px"></div><p id="mileTotal" class="small"></p><button class="btn ghost" onclick="exportMileage()">⬇ Download Mileage Report (CSV)</button></div>
+<div class="card"><h2>🚗 Smart Mileage Tracker</h2><p class="small">Track business and personal distances and export a mileage CSV. Tax deductions and reimbursements are not calculated.</p><input id="tripFrom" placeholder="From — e.g. Lahore to Office"><input id="tripTo" placeholder="To — e.g. Client site"><input id="tripMiles" type="number" placeholder="Miles"><select id="tripType"><option>Business</option><option>Personal</option></select><button class="btn gold" onclick="addTrip()">+ Add Trip</button><div id="tripList" style="margin-top:10px"></div><p id="mileTotal" class="small"></p><button class="btn ghost" onclick="exportMileage()">⬇ Download Mileage Report (CSV)</button></div>
 
-<div class="card"><h2>🗄️ Document Vault — By Tax Year</h2><p class="small">Store receipt images • Search old receipts • Organize by tax year • Download all documents • <b>Privacy: OCR runs in your browser. Cloud image sync is not available in this version.</b></p><select id="vaultYear" onchange="renderVault()"><option>2026/27 — UK • 2026 — USA</option><option>2025/26 — UK • 2025 — USA</option><option>All Years</option></select><input type="file" id="vaultFile" accept="image/*" onchange="addVault(this)"><div id="vaultList"></div><button class="btn ghost" onclick="downloadAllDocs()">⬇ Download All Documents (JSON + List)</button></div>
+<div class="card"><h2>🗄️ Document Vault — By Tax Year</h2><p class="small">Store receipt images by tax year. OCR runs in your browser; image files stay on this device, while basic file details may sync with your signed-in account.</p><select id="vaultYear" onchange="renderVault()"><option>2026/27 — UK • 2026 — USA</option><option>2025/26 — UK • 2025 — USA</option><option>All Years</option></select><input type="file" id="vaultFile" accept="image/*" onchange="addVault(this)"><div id="vaultList"></div><button class="btn ghost" onclick="downloadAllDocs()">⬇ Download Vault Index (CSV)</button></div>
 
-<div class="card"><h2>🇬🇧 UK & 🇺🇸 USA — Currency and Recordkeeping</h2><p class="small"><b>For UK & USA Self-Employed — NOT UK Delivery Drivers Only.</b></p><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">Feature</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">UK</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">USA</th></tr><tr><td style="padding:8px">Currency</td><td style="padding:8px">GBP £</td><td style="padding:8px">USD $</td></tr><tr><td style="padding:8px">Tax Calculation</td><td style="padding:8px">Not calculated in V2</td><td style="padding:8px">Not calculated in V2</td></tr><tr><td style="padding:8px">VAT / Tax</td><td style="padding:8px">VAT — Standard 20% / Zero / Reduced 5% / Exempt</td><td style="padding:8px">Sales Tax</td></tr><tr><td style="padding:8px">Tax Reporting</td><td style="padding:8px">HMRC — MTD-ready CSV export (NOT live HMRC API)</td><td style="padding:8px">IRS — CSV export (NOT live IRS API)</td></tr><tr><td style="padding:8px">Mileage</td><td style="padding:8px">Not calculated in V2 — 55p / 25p (2026/27 HMRC)</td><td style="padding:8px">IRS mileage rules — 76¢ from 1 Jul 2026</td></tr><tr><td style="padding:8px">Tax Year</td><td style="padding:8px">April – April</td><td style="padding:8px">Calendar Year (with exceptions)</td></tr></table><p class="small"><b>Honest Note:</b> A CSV export is not HMRC MTD software or an IRS filing integration. Paid subscriptions and Pro access are not active in this build. Before launch, verify OCR quality, data security and recovery, and server-side payment handling.</p></div>
+<div class="card"><h2>🇬🇧 UK & 🇺🇸 USA — Currency and Recordkeeping</h2><p class="small"><b>For UK & USA Self-Employed — NOT UK Delivery Drivers Only.</b></p><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">Feature</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">UK</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">USA</th></tr><tr><td style="padding:8px">Currency</td><td style="padding:8px">GBP £</td><td style="padding:8px">USD $</td></tr><tr><td style="padding:8px">Tax Calculation</td><td style="padding:8px">Not calculated in V2</td><td style="padding:8px">Not calculated in V2</td></tr><tr><td style="padding:8px">VAT / Tax</td><td style="padding:8px">VAT — Standard 20% / Zero / Reduced 5% / Exempt</td><td style="padding:8px">Sales Tax</td></tr><tr><td style="padding:8px">Tax Reporting</td><td style="padding:8px">HMRC — MTD-ready CSV export (NOT live HMRC API)</td><td style="padding:8px">IRS — CSV export (NOT live IRS API)</td></tr><tr><td style="padding:8px">Mileage</td><td style="padding:8px">Distance records and CSV export only</td><td style="padding:8px">Distance records and CSV export only</td></tr><tr><td style="padding:8px">Tax Year</td><td style="padding:8px">April – April</td><td style="padding:8px">Calendar Year (with exceptions)</td></tr></table><p class="small"><b>Honest Note:</b> A CSV export is not HMRC MTD software or an IRS filing integration. Paid subscriptions and Pro access are not active in this build. Before launch, verify OCR quality, data security and recovery, and server-side payment handling.</p></div>
 
-<div class="card"><h2>❓ Help Centre / FAQ + Real Account</h2><p class="small"><b>Use your own real email to Register / Login. No demo account - your data stays yours.</b></p><button class="btn blue" onclick="useReal()">Use Your Own Email</button><details><summary><b>How does OCR work? Is my photo safe?</b></summary><p class="small">On-device Tesseract OCR. Photo never leaves your phone unless Supabase Sync is ON . Backend par photo upload nahi hoti.</p></details><details><summary><b>How is VAT calculated?</b></summary><p class="small">Standard VAT-inclusive 20% for Total/6. Mixed VAT / Zero-rated / Exempt ko alag select  — ek hi formula sab pe nahi lagta.</p></details><details><summary><b>Password / Session / Email Verification?</b></summary><p class="small">Supabase pe Email Verification ON is. Password reset + Session expiry + Account recovery is in Settings.</p></details><details><summary><b>Tax Deadline Reminders?</b></summary><p class="small">UK 31 Jan, USA 15 Apr — Keep Reminders ON. <button class="btn ghost" onclick="alert('Reminder ON — UK 31 Jan 2027 / USA 15 Apr 2027')">🔔 Reminders ON</button></p></details><details><summary><b>Multi-device Sync?</b></summary><p class="small">After connecting Supabase, the same data appears on phone + computer. Without Supabase, data stays on this device only.</p></details><details><summary><b>Downloadable Invoices?</b></summary><p class="small">Receipts → Export PDF se invoice / report banao. Business records for PDF + CSV + JSON all three are included.</p></details><p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b> • Privacy Policy / GDPR: Data tumhara is, delete kar sakte ho — Settings → Delete Account.</p></div>
+<div class="card"><h2>❓ Help Centre / FAQ + Real Account</h2><p class="small"><b>Use your own real email to Register / Login. No demo account - your data stays yours.</b></p><button class="btn blue" onclick="useReal()">Use Your Own Email</button><details><summary><b>How does OCR work? Is my photo safe?</b></summary><p class="small">Tesseract OCR runs in your browser. Receipt images are not uploaded to the TaxSnap Supabase database by this build.</p></details><details><summary><b>How is VAT calculated?</b></summary><p class="small">Standard VAT-inclusive 20% for Total/6. Mixed VAT / Zero-rated / Exempt ko alag select  — ek hi formula sab pe nahi lagta.</p></details><details><summary><b>Password / Session / Email Verification?</b></summary><p class="small">Sign-in uses a secure email link. Open the latest message on this device. No password is required for normal sign-in.</p></details><details><summary><b>Tax Deadline Reminders?</b></summary><p class="small">UK 31 Jan, USA 15 Apr — Keep Reminders ON. <button class="btn ghost" onclick="alert('Reminder ON — UK 31 Jan 2027 / USA 15 Apr 2027')">🔔 Reminders ON</button></p></details><details><summary><b>Multi-device Sync?</b></summary><p class="small">Record sync across devices requires internet access and the Supabase user_data migration with row-level security. Vault image files remain on the device where they were added.</p></details><details><summary><b>Downloadable Invoices?</b></summary><p class="small">Receipts → Export PDF se invoice / report banao. Business records for PDF + CSV + JSON all three are included.</p></details><p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b> • Local-data deletion clears this device only. Cloud account deletion is not available in-app; contact support for a deletion request.</p></div>
 
 
 
 <div class="card"><h2>⚙️ Settings</h2>
 <button class="btn ghost" onclick="document.body.style.background=document.body.style.background==='#f6f8f6'?'#050816':'#f6f8f6';document.body.style.color=document.body.style.color==='#fff'?'#111':'#fff'">🌙 Toggle Dark / Light</button><button class="btn ghost" onclick="doLogout()">Sign out</button>
-<p class="small">Account access uses email verification codes. Supabase is configured by the app administrator; customers do not need to enter project URLs or API keys. Cloud backup activates after the database security migration is applied. HMRC filing and paid subscriptions are not active in this build.</p>
+<p class="small">Account access uses secure email sign-in links. Supabase is configured by the app administrator; customers do not need to enter project URLs or API keys. Cloud backup activates after the database security migration is applied. HMRC filing and paid subscriptions are not active in this build.</p>
 <button class="btn ghost" onclick="if(confirm('Delete LOCAL TaxSnap data on THIS device only? Your Supabase account is NOT deleted by this button. Continue?')){clearOnlyTaxSnapKeys();location.reload()}">🗑️ Delete LOCAL Data Only (This Device)</button>
 </div>
 
-<div class="card"><h2>💾 Backup / Restore — Never Lose Data</h2><p class="small">If your phone breaks or the app is deleted, your data is not lost. Take a Backup, Restore it later.</p><button class="btn blue" onclick="backupData()">⬇ ⬇ STEP 1: Backup All Data (JSON) — Tap to DOWNLOAD</button> <div style="margin-top:8px"><b>STEP 2: Restore — Only if you have a .json backup:</b></div><input type="file" id="restoreFile" accept="application/json,.json" onchange="restoreData(this)"><p class="small" style="color:#dc2626"><b>If Gallery opens, tap Files / Browse at the bottom, then go to Downloads, then choose taxsnap-backup.json. JSON is in Files, not in Gallery.</b></p><p class="small">Backup includes: Receipts + Income + Trips + Vault list. Vault images stay on your phone — back those up separately.</p></div><div class="card"><h2>📞 Support + Privacy Policy</h2><p class="small"><b>Support Email:</b> <b>sufyanramzaan0728079@gmail.com</b> — message here, reply within 24-48h.<br><b>Future Support:</b> support@taxsnap.ai — no domain yet, so Gmail is the real support. When a domain is added, it will forward to this Gmail.<br><b>Privacy Policy (Hosted):</b> <a href="privacy.html">taxsnap-ai-t877.vercel.app/privacy.html</a> — Play Store requires this URL. A separate <b>privacy.html</b> page has been created.</p><button class="btn blue" onclick="window.open('privacy.html','_blank')">📄 Open Privacy Policy</button> <button class="btn gold" onclick="window.location.href='mailto:sufyanramzaan0728079@gmail.com?subject=TaxSnap AI Support'">✉️ Email Support</button></div>
+<div class="card"><h2>💾 Backup / Restore — Never Lose Data</h2><p class="small">Local device data can be lost if the app or browser storage is cleared. Download a backup and keep a separate copy somewhere safe.</p><button class="btn blue" onclick="backupData()">⬇ ⬇ STEP 1: Backup All Data (JSON) — Tap to DOWNLOAD</button> <div style="margin-top:8px"><b>STEP 2: Restore — Only if you have a .json backup:</b></div><input type="file" id="restoreFile" accept="application/json,.json" onchange="restoreData(this)"><p class="small" style="color:#dc2626"><b>If Gallery opens, tap Files / Browse at the bottom, then go to Downloads, then choose taxsnap-backup.json. JSON is in Files, not in Gallery.</b></p><p class="small">Backup includes receipts, income, mileage and Document Vault images when the file fits the 4.5 MB limit. Save the downloaded JSON somewhere safe.</p></div><div class="card"><h2>📞 Support + Privacy Policy</h2><p class="small"><b>Support Email:</b> <b>sufyanramzaan0728079@gmail.com</b> — message here, reply within 24-48h.<br><b>Future Support:</b> support@taxsnap.ai — no domain yet, so Gmail is the real support. When a domain is added, it will forward to this Gmail.<br><b>Privacy Policy (Hosted):</b> <a href="privacy.html">taxsnap-ai-one.vercel.app/privacy.html</a> — Play Store requires this URL. A separate <b>privacy.html</b> page has been created.</p><button class="btn blue" onclick="window.open('privacy.html','_blank')">📄 Open Privacy Policy</button> <button class="btn gold" onclick="window.location.href='mailto:sufyanramzaan0728079@gmail.com?subject=TaxSnap AI Support'">✉️ Email Support</button></div>
 <div class="card"><h2>⚙️ Settings & Support</h2><p class="small">Country: <span id="setCountry">UK</span> • Currency auto • Support Email: <b>sufyanramzaan0728079@gmail.com</b><br>Made by Sufyan Ali • TaxSnap AI • Version: Early Access • Free</p></div>
 </div>
 
@@ -620,34 +620,42 @@ function assignPages(){
   const dashboard=wrap.querySelector('#dashboard');
   const oldGrid=wrap.querySelector(':scope > .grid');
   if(dashboard&&oldGrid){
-    const incomeCard=oldGrid.querySelector('#incAmt')?.closest('.card');
-    if(incomeCard){
-      incomeCard.classList.add('dashboard-income-card');
-      incomeCard.querySelector('h3')?.replaceChildren(document.createTextNode('Add income'));
-      const label=incomeCard.querySelector('.small');
-      if(label)label.textContent='Record business income. Your totals and cash-flow chart update after saving.';
-      const anchor=dashboard.querySelector('.dash-actions');
-      if(anchor)anchor.insertAdjacentElement('afterend',incomeCard);else dashboard.appendChild(incomeCard);
+    const region=oldGrid.querySelector('#ukBtn')?.closest('.card')||null;
+    const income=oldGrid.querySelector('#incAmt')?.closest('.card')||null;
+    if(region){
+      region.classList.add('dashboard-region-card');region.style.cssText+=';padding:10px 14px;margin:10px 0';
+      const h=region.querySelector('h3');if(h)h.textContent='Region';
+      const p=region.querySelector('.small');if(p)p.textContent='Choose the country and base currency for your records.';
+      const top=dashboard.querySelector('.dash-topline');if(top)top.insertAdjacentElement('afterend',region);else dashboard.prepend(region);
+      region.dataset.page='dashboard';
     }
-    oldGrid.style.display='none';
-    oldGrid.dataset.page='hidden';
+    if(income){
+      income.classList.add('dashboard-income-card');
+      const h=income.querySelector('h3');if(h)h.textContent='Add income';
+      const p=income.querySelector('.small');if(p)p.textContent='Record business income. Your totals and cash-flow chart update after saving.';
+      const label=[...income.querySelectorAll('label')].find(el=>/Monthly income input/.test(el.textContent));if(label)label.remove();
+      income.querySelector('#income')?.remove();
+      [...income.querySelectorAll('p')].forEach(el=>{if(/Total Income:|Tax estimate status:/.test(el.textContent))el.remove();});
+      const anchor=dashboard.querySelector('.dash-actions');if(anchor)anchor.insertAdjacentElement('afterend',income);else dashboard.appendChild(income);
+      income.dataset.page='dashboard';
+    }
+    oldGrid.style.display='none';oldGrid.dataset.page='hidden';
   }
-  wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(function(c){
-    let page='home';
+  wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(c=>{
+    let page='hidden';
     if(c.id==='dashboard')page='dashboard';
-    else if(c.id==='dashExtra')page='hidden';
     else if(c.id==='scan')page='scan';
     else if(c.id==='receipts')page='receipts';
-    else if(c.id==='reportsFull'||c.id==='aiInsights')page='reports';
-    else if(c.id==='securityLegal'||c.id==='vaultList')page='settings';
+    else if(c.id==='reportsFull')page='reports';
+    else if(c.id==='securityLegal')page='settings';
     else{
-      const txt=(c.innerText||'').slice(0,180);
-      if(/Settings|Backup \/ Restore|Support \+ Privacy|Document Vault/.test(txt))page='settings';
-      else if(/Reports & Document Vault|Monthly Report|Annual Tax Report/.test(txt))page='reports';
+      const t=(c.innerText||'').slice(0,320);
+      if(/Your Receipts, Sorted in Seconds/.test(t))page='home';
+      else if(/AI Tax Insights|Monthly Report|Annual Tax Report|Smart Mileage Tracker/.test(t))page='reports';
+      else if(/Document Vault|Currency and Recordkeeping|Help Centre|Backup \/ Restore|Support \+ Privacy|Settings & Support/.test(t))page='settings';
     }
     c.dataset.page=page;
   });
-  dashboard?.querySelectorAll('.dashboard-income-card').forEach(c=>c.dataset.page='dashboard');
 }
 function showTab(id,btn){
   window.taxSnapActiveTab=id;
@@ -787,18 +795,30 @@ render();renderIncome();
   exportJSON=function(){backupData();};
 
   renderIncome=function(){
-    const total=incomes.reduce((s,x)=>s+baseValue(x.a,x.cur),0);
-    const expenses=receipts.reduce((s,r)=>s+expenseBase(r),0);
+    const total=incomes.reduce((sum,item)=>sum+baseValue(item.a,item.cur),0);
+    const expenses=receipts.reduce((sum,item)=>sum+expenseBase(item),0);
     const profit=total-expenses;
     if($('totalIncome'))$('totalIncome').textContent=cur+money(total);
     if($('totalExp2'))$('totalExp2').textContent=cur+money(expenses);
     if($('netProfit')){$('netProfit').textContent=cur+money(profit);$('netProfit').style.color=profit>=0?'#4ade80':'#f87171';}
     if($('netProfit2'))$('netProfit2').textContent=cur+money(profit);
-    if($('incomeList'))$('incomeList').innerHTML=incomes.length?incomes.map((x,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #1e293b"><span>${esc(x.type)} • ${esc(x.d)} • ${esc(x.cur)}</span><b>${cur}${money(baseValue(x.a,x.cur))}</b></div>`).join(''):'<p class="small">No income entries yet.</p>';
-    if($('taxReserve'))$('taxReserve').textContent='Not calculated in V2. Verify tax separately.';
-    if($('afterTax'))$('afterTax').textContent='Not calculated in V2.';
+    if($('incomeList'))$('incomeList').innerHTML=incomes.length?incomes.map((item,index)=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>'+esc(item.type)+' • '+esc(item.d)+' • '+esc(item.cur)+'<br><b>'+cur+money(baseValue(item.a,item.cur))+'</b></span><span><button type="button" onclick="editIncome('+index+')" aria-label="Edit income">✏️</button> <button type="button" onclick="deleteIncome('+index+')" aria-label="Delete income">🗑️</button></span></div>').join(''):'<p class="small">No income entries yet. Add your first income above.</p>';
+    if($('taxReserve'))$('taxReserve').textContent='Not calculated in this version.';
+    if($('afterTax'))$('afterTax').textContent='Not calculated in this version.';
     if($('dashIncome2'))$('dashIncome2').textContent=cur+money(total);
     if($('dashExp2'))$('dashExp2').textContent=cur+money(expenses);
+  };
+  window.editIncome=function(index){
+    const item=incomes[index];if(!item)return;
+    const entered=prompt('Income amount ('+item.cur+'):',String(item.a));if(entered===null)return;
+    const amount=Number(entered);if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid amount greater than zero.');return;}
+    const old=incomes[index];incomes[index]={...item,a:amount};
+    if(!persist('taxsnap_incomes',incomes)){incomes[index]=old;return;}render();
+  };
+  window.deleteIncome=function(index){
+    if(!incomes[index]||!confirm('Delete this income entry?'))return;
+    const old=incomes.splice(index,1)[0];
+    if(!persist('taxsnap_incomes',incomes)){incomes.splice(index,0,old);return;}render();
   };
   addIncome=function(){
     const amount=Number($('incAmt')?.value);if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid income amount greater than zero.');return;}
@@ -822,19 +842,10 @@ render();renderIncome();
   };
   calcUKMileageClaim=function(miles,taxYearStart=2026){const m=Math.max(0,Number(miles)||0);const firstRate=Number(taxYearStart)>=2026?0.55:0.45;return Math.min(m,10000)*firstRate+Math.max(0,m-10000)*0.25;};
   renderTrips=function(){
-    const business=trips.filter(t=>t.type==='Business');
-    const total=business.reduce((s,t)=>s+t.miles,0);
-    let claim=0, detail='';
-    if(country==='UK'){
-      const grouped={};business.forEach(t=>{const year=ukTaxYear(t.d);grouped[year]=(grouped[year]||0)+t.miles;});
-      claim=Object.entries(grouped).reduce((s,[year,m])=>s+calcUKMileageClaim(m,Number(year)),0);
-      detail='UK mileage estimate: 55p first 10,000 business miles per tax year, then 25p. Older tax years in this app are simplified; verify historical rates.';
-    }else{
-      business.forEach(t=>{const rate=getMileageRate('USA',t.d);if(rate!==null)claim+=t.miles*rate;});
-      detail='US mileage estimate uses the journey date where a rate is configured. Check the applicable IRS rate for older trips.';
-    }
-    if($('tripList'))$('tripList').innerHTML=trips.length?trips.map((t,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>${esc(t.from)} → ${esc(t.to)} • ${esc(t.type)} • ${esc(t.d)}</span><b>${money(t.miles)} mi <button type="button" onclick="deleteTrip(${i})" aria-label="Delete trip">🗑️</button></b></div>`).join(''):'<p class="small">No trips recorded.</p>';
-    if($('mileTotal'))$('mileTotal').textContent=`Business miles: ${money(total)} mi • Estimated claim: ${cur}${money(claim)}. ${detail}`;
+    const business=trips.filter(t=>t.type==='Business').reduce((sum,t)=>sum+t.miles,0);
+    const personal=trips.filter(t=>t.type==='Personal').reduce((sum,t)=>sum+t.miles,0);
+    if($('tripList'))$('tripList').innerHTML=trips.length?trips.map((t,i)=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>'+esc(t.from)+' → '+esc(t.to)+' • '+esc(t.type)+' • '+esc(t.d)+'</span><b>'+money(t.miles)+' mi <button type="button" onclick="deleteTrip('+i+')" aria-label="Delete trip">🗑️</button></b></div>').join(''):'<p class="small">No trips recorded.</p>';
+    if($('mileTotal'))$('mileTotal').textContent='Business miles: '+money(business)+' mi • Personal miles: '+money(personal)+' mi. Tax deductions and reimbursements are not calculated in this version.';
   };
   addTrip=function(){
     const miles=Number($('tripMiles')?.value);if(!Number.isFinite(miles)||miles<=0){alert('Enter a valid distance greater than zero.');return;}
@@ -842,7 +853,7 @@ render();renderIncome();
     trips.unshift(row);if(!persist('taxsnap_trips',trips)){trips.shift();return;}if($('tripMiles'))$('tripMiles').value='';renderTrips();renderDashboardExtra();
   };
   window.deleteTrip=function(i){if(!trips[i]||!confirm('Delete this trip?'))return;const old=trips.splice(i,1)[0];if(!persist('taxsnap_trips',trips)){trips.splice(i,0,old);return;}renderTrips();renderDashboardExtra();};
-  exportMileage=function(){const rows=[['From','To','Miles','Type','Date','Rate','Estimated Claim']];trips.forEach(t=>{const rate=country==='UK'?null:getMileageRate('USA',t.d);rows.push([t.from,t.to,t.miles,t.type,t.d,rate??'UK tiered',rate===null?'See UK annual tiers':money(t.miles*rate)]);});downloadBlob(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'taxsnap-v2-mileage.csv');};
+  exportMileage=function(){const rows=[['From','To','Miles','Type','Date']];trips.forEach(t=>rows.push([t.from,t.to,t.miles,t.type,t.d]));downloadBlob(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'taxsnap-v2-mileage.csv');};
 
   addVault=function(input){
     const file=input?.files?.[0];if(!file)return;
@@ -980,13 +991,85 @@ render();renderIncome();
     if($('vatAmt'))$('vatAmt').value=money(tax);
     if($('curNote'))$('curNote').textContent='UK VAT amount is an estimate based on the selected rate and gross total. Verify the receipt and VAT eligibility before using it.';
   };
+  calc=function(){try{renderIncome();renderDashboardExtra();}catch(e){}};
   setCountry=function(c){
     if(c!=='UK'&&c!=='USA')return;
-    country=c;cur=c==='UK'?'£':'$';
+    country=c;cur=c==='UK'?'£':'
+
+  // Replace misleading demo login and OCR copy with accurate descriptions.
+  login=function(){if($('loginMsg'))$('loginMsg').textContent='Enter your email and request a secure sign-in link.';};
+  if($('onbText'))$('onbText').textContent='On-device OCR can suggest receipt text. Always verify the amount, date and supplier before saving.';
+  const aiHead=[...document.querySelectorAll('h2,h3,h4')].find(el=>/Ask AI/i.test(el.textContent));if(aiHead)aiHead.textContent=aiHead.textContent.replace(/Ask AI/,'Recordkeeping Help');
+
+  // OCR preview and recognized content are rendered as text/nodes, never interpolated into HTML.
+  doOCR=async function(input){
+    const file=input?.files?.[0];if(!file)return;
+    if(!file.type.startsWith('image/')){alert('Choose a JPG, PNG or WebP receipt image.');input.value='';return;}
+    if(file.size>10*1024*1024){alert('Image is too large. Maximum supported size is 10 MB.');input.value='';return;}
+    const status=$('ocrStatus');if(status)status.textContent='Reading receipt in your browser… please wait.';
+    if(!window.Tesseract){if(status)status.textContent='OCR library did not load. Enter the receipt details manually.';return;}
+    const url=URL.createObjectURL(file);
+    try{
+      const result=await Tesseract.recognize(url,'eng');const text=String(result?.data?.text||'');
+      const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      const totalLine=lines.find(line=>/\b(total|amount due|grand total)\b/i.test(line)&&!/sub.?total/i.test(line));
+      const amountMatch=totalLine?.match(/\d+[.,]\d{2}/);
+      if(amountMatch&&$('amount'))$('amount').value=amountMatch[0].replace(',','.');
+      const vendor=lines.find(line=>/[A-Za-z]{3,}/.test(line)&&!/date|total|subtotal|vat|gst|cash|change|paid|receipt/i.test(line));
+      if(vendor&&$('vendor'))$('vendor').value=vendor.replace(/[^A-Za-z0-9 &.\-]/g,'').slice(0,160);
+      const dateMatch=text.match(/\b(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s+(\d{4})\b/i)||text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
+      if(dateMatch&&$('rdate')){
+        if(/[A-Z]/i.test(dateMatch[2])){const months={JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12'};$('rdate').value=dateMatch[3]+'-'+months[dateMatch[2].toUpperCase().slice(0,3)]+'-'+dateMatch[1].padStart(2,'0');}
+        else {const first=Number(dateMatch[1]),second=Number(dateMatch[2]);const day=country==='UK'?first:second,month=country==='UK'?second:first;if(day>=1&&day<=31&&month>=1&&month<=12)$('rdate').value=dateMatch[3]+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');}
+      }
+      if($('preview')){$('preview').replaceChildren();const img=document.createElement('img');img.src=url;img.alt='Receipt preview';img.style.cssText='width:100%;border-radius:12px';$('preview').appendChild(img);}
+      if(status)status.textContent=`OCR finished. Suggested supplier: ${$('vendor')?.value||'not found'}; amount: ${$('amount')?.value||'not found'}; date: ${$('rdate')?.value||'not found'}. Check every field before saving. Currency and tax treatment are not detected reliably.`;
+    }catch(err){URL.revokeObjectURL(url);if(status)status.textContent='OCR failed. Enter the details manually and try a clearer image.';}
+  };
+
+  testOCR=function(){const input=$('ocrFile');if(input&&input.files&&input.files[0])doOCR(input);else if($('ocrOut'))$('ocrOut').textContent='Choose a receipt image first. OCR suggestions must be checked before saving.';};
+  runOCRTest=async function(kind){
+    const label=kind==='clean'?'Clean sample':kind==='faded'?'Faded sample':'Handwritten sample';
+    if(!$('ocrTestOut'))return;
+    if(!window.Tesseract){$('ocrTestOut').textContent='OCR library did not load. This test cannot run offline.';return;}
+    $('ocrTestOut').textContent=label+' — testing in browser…';
+    try{
+      const result=await Tesseract.recognize(makeTestImg(kind),'eng');
+      const text=String(result?.data?.text||'');
+      const expected=kind==='clean'?'24.50':kind==='faded'?'18.99':'150';
+      $('ocrTestOut').textContent=label+' — '+(text.includes(expected)?'Expected sample value found.':'Expected sample value not found.')+' OCR output: '+text.slice(0,180)+' . This is a single sample check, not an accuracy percentage.';
+    }catch(e){$('ocrTestOut').textContent=label+' — OCR test failed. '+(e?.message||'Try again later.');}
+  };
+
+  // Keep account credentials separate from records; make unsupported sync claims explicit.
+  // Income Tracker entries are enabled; only the unused monthly estimate field below stays disabled.
+  if($('income'))$('income').disabled=true;
+  const sbMessage=$('sbMsg');
+  if(sbMessage&&!SB)sbMessage.textContent='Supabase sign-in is optional. Local records are stored on this device; cloud record sync is not configured.';
+  document.addEventListener('DOMContentLoaded',()=>{
+    try{
+      const saved=localStorage.getItem('taxsnap_country');if(saved==='UK'||saved==='USA'){country=saved;cur=saved==='UK'?'£':'$';}
+      if($('ukBtn'))$('ukBtn').classList.toggle('on',country==='UK');if($('usBtn'))$('usBtn').classList.toggle('on',country==='USA');
+      if($('countryInfo'))$('countryInfo').textContent=country==='UK'?'UK • £ GBP • Tax estimates only':'USA • $ USD • Tax estimates only';
+      render();renderIncome();renderTrips();renderVault();renderDashboardExtra();
+      if(typeof assignPages==='function')assignPages();
+    }catch(err){console.error('TaxSnap V2 initialization:',err);}
+  });
+  window.addEventListener('storage',event=>{
+    if(['taxsnap_v3','taxsnap_incomes','taxsnap_trips','taxsnap_vault','taxsnap_country'].includes(event.key))location.reload();
+  });
+})();
+
+</script>
+<!-- Cloud record sync requires the included Supabase SQL migration to be applied. -->
+</body>
+</html>        
+
+;
     try{localStorage.setItem('taxsnap_country',c);}catch(e){}
     if($('ukBtn'))$('ukBtn').classList.toggle('on',c==='UK');
     if($('usBtn'))$('usBtn').classList.toggle('on',c==='USA');
-    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'UK • £ GBP • Tax estimates only':'USA • $ USD • Tax estimates only';
+    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
     if($('setCountry'))$('setCountry').textContent=c;
     render();renderTrips();renderDashboardExtra();calc();
   };
