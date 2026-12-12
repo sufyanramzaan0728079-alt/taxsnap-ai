@@ -221,6 +221,43 @@ async function installTaxSnapDeepLinkHandler(){
     });
     const launch=await App.getLaunchUrl();
     if(launch?.url)await handleTaxSnapAuthCallback(launch.url);
+
+    // Android system Back: return to Home first, then require a deliberate
+    // second press to exit instead of silently swallowing the native event.
+    let lastBackPressAt=0;
+    await App.addListener('backButton',()=>{
+      const gate=document.getElementById('accountGate');
+      const app=document.getElementById('app');
+      const isGateVisible=gate&&!gate.classList.contains('hidden');
+      const isAppVisible=app&&!app.classList.contains('hidden');
+      if(isGateVisible||!isAppVisible){
+        const now=Date.now();
+        if(now-lastBackPressAt<2000){App.exitApp();return;}
+        lastBackPressAt=now;
+        const msg=document.getElementById('loginMsg');
+        if(msg)msg.textContent='Press Back again to close TaxSnap AI.';
+        return;
+      }
+      if(window.taxSnapActiveTab&&window.taxSnapActiveTab!=='home'){
+        showTab('home');
+        lastBackPressAt=0;
+        return;
+      }
+      const now=Date.now();
+      if(now-lastBackPressAt<2000){App.exitApp();return;}
+      lastBackPressAt=now;
+      let hint=document.getElementById('backExitHint');
+      if(!hint){
+        hint=document.createElement('div');
+        hint.id='backExitHint';
+        hint.setAttribute('role','status');
+        hint.style.cssText='position:fixed;bottom:82px;left:50%;transform:translateX(-50%);z-index:9999;background:#111827;color:#fff;border:1px solid #d4af37;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 4px 18px #0008;white-space:nowrap';
+        document.body.appendChild(hint);
+      }
+      hint.textContent='Press Back again to exit';
+      hint.style.display='block';
+      setTimeout(()=>{if(hint)hint.style.display='none';},1900);
+    });
   }catch(e){
     console.error('TaxSnap deep-link listener could not start:',e);
     const msg=document.getElementById('loginMsg');
@@ -613,6 +650,7 @@ function assignPages(){
   dashboard?.querySelectorAll('.dashboard-income-card').forEach(c=>c.dataset.page='dashboard');
 }
 function showTab(id,btn){
+  window.taxSnapActiveTab=id;
   assignPages();const wrap=document.querySelector('#app .wrap');
   if(wrap){
     wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(c=>{
