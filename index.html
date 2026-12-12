@@ -575,7 +575,7 @@ function renderDashboardExtra(){
     const categoryTotals={};
     receipts.forEach(item=>{const category=String(item.c||'Other');categoryTotals[category]=(categoryTotals[category]||0)+(Number(item.a)||0);});
     const categoryEntries=Object.entries(categoryTotals).sort((a,b)=>b[1]-a[1]).slice(0,6);
-    const categoryBox=document.getElementById('dashCategoryBreakdown');
+    const categoryBox=document.getElementById('catChart')||document.getElementById('dashCategoryBreakdown');
     if(categoryBox){
       categoryBox.innerHTML=categoryEntries.length?categoryEntries.map(([name,value])=>{
         const safeName=name.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -594,7 +594,7 @@ function renderDashboardExtra(){
       months.push({label,income:monthIncome,expense:monthExpense});
     }
     const maxFlow=Math.max(1,...months.flatMap(item=>[item.income,item.expense]));
-    const flowBox=document.getElementById('dashCashFlow');
+    const flowBox=document.getElementById('cashFlowChart')||document.getElementById('dashCashFlow');
     if(flowBox){
       const hasFlow=months.some(item=>item.income||item.expense);
       flowBox.innerHTML=hasFlow?months.map(item=>{
