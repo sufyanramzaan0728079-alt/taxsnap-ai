@@ -336,6 +336,17 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 @media(max-width:700px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-panels{grid-template-columns:1fr}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-topline{align-items:flex-start}.dash-period{font-size:8px;padding:6px 8px}.dash-kpi{padding:14px 12px}.dash-chart{min-height:118px}}
 @media(max-width:360px){.dash-topline{display:block}.dash-period{display:inline-block;margin-top:12px}}
 
+
+/* Dashboard structure: keep the premium overview as the single dashboard and remove legacy duplicate panel. */
+#dashboard .dashboard-income-card{display:block!important;margin:12px 0 0;padding:14px 16px;border:1px solid #29384e;border-radius:16px;background:linear-gradient(145deg,#142238,#0e1828);color:#f5f3ed;box-shadow:none}
+#dashboard .dashboard-income-card h3{margin:0 0 8px;color:#fff;font-size:14px}
+#dashboard .dashboard-income-card .small{color:#91a0b6}
+#dashboard .dashboard-income-card input,#dashboard .dashboard-income-card select{max-width:100%;margin:5px 0}
+#dashboard .dashboard-income-card button{margin-top:6px}
+#dashboard .dashboard-income-card #incomeList{margin-top:8px;color:#dbe3ef;font-size:12px}
+#dashboard .dashboard-income-card>p:not(.small){font-size:11px;color:#cbd5e1}
+@media(max-width:700px){#dashboard{padding:14px;border-radius:18px}.dash-kpi strong{font-size:20px}.dash-panel{padding:13px}.dash-actions{margin:12px 0}}
+
 </style></head>
 <body>
 
@@ -396,9 +407,9 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
   </div>
   <div class="dash-actions">
     <button type="button" class="dash-action dash-action-primary" onclick="showTab('scan')"><span>＋</span> Scan</button>
-    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('incomeExtra')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>↗</span> Income</button>
+    <button type="button" class="dash-action" onclick="document.getElementById('incAmt')?.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('incAmt')?.focus()"><span>↗</span> Income</button>
     <button type="button" class="dash-action" onclick="showTab('scan')"><span>−</span> Expense</button>
-    <button type="button" class="dash-action" onclick="showTab('dashboard');document.getElementById('reports')?.scrollIntoView({behavior:'smooth',block:'start'})"><span>▤</span> Reports</button>
+    <button type="button" class="dash-action" onclick="showTab('reports')"><span>▤</span> Reports</button>
   </div>
   <div class="dash-panels">
     <article class="dash-panel dash-cash"><div class="dash-panel-head"><h3>Cash flow</h3></div><div id="cashFlowChart" class="dash-chart"><span class="dash-empty">No transactions yet.</span></div><div class="dash-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></article>
@@ -566,8 +577,55 @@ function renderDashboardExtra(){
   }catch(error){console.error('TaxSnap dashboard update failed:',error);}
 }
 
-function assignPages(){let wrap=document.querySelector('#app .wrap');if(!wrap||wrap.dataset.pagesDone)return;wrap.dataset.pagesDone='1';let cards=wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard');cards.forEach(function(c){let txt=(c.innerText||'').slice(0,120);let page='home';if(c.id==='scan'||txt.indexOf('Scan Receipt')>=0||txt.indexOf('OCR Test')>=0)page='scan';else if(c.id==='receipts'||txt.indexOf('All Receipts')>=0||txt.indexOf('Receipts')>=0&&txt.indexOf('Total Receipts')<0)page='receipts';else if(c.id==='dashboard'||txt.indexOf('Total Receipts')>=0||txt.indexOf('Tax Deadlines')>=0||txt.indexOf('Income Tracker')>=0)page='dashboard';else if(txt.indexOf('Settings')>=0||txt.indexOf('Supabase')>=0||txt.indexOf('Paddle')>=0||txt.indexOf('HMRC')>=0||txt.indexOf('Backup')>=0||txt.indexOf('Support + Privacy')>=0)page='settings';else if(txt.indexOf('Help Centre')>=0||txt.indexOf('Login / Register')>=0)page='home';else if(txt.indexOf('Pricing')>=0||txt.indexOf('Your Receipts, Sorted')>=0||txt.indexOf('UK /')>=0)page='home';c.dataset.page=page;});}
-function showTab(id,btn){assignPages();let wrap=document.querySelector('#app .wrap');if(wrap){wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(function(c){if(id==='home'){c.style.display=(c.dataset.page==='home')?'':'none';}else{c.style.display=(c.dataset.page===id)?'':'none';}});window.scrollTo({top:0,behavior:'smooth'});}document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');else{let map={'home':0,'scan':1,'receipts':2,'dashboard':3,'settings':4};let btns=document.querySelectorAll('.tabs button');if(btns[map[id]])btns[map[id]].classList.add('on');}let foot=document.querySelector('footer');if(foot)foot.style.display=(id==='home')?'':'none';}
+function assignPages(){
+  const wrap=document.querySelector('#app .wrap');if(!wrap||wrap.dataset.pagesDone)return;
+  wrap.dataset.pagesDone='1';
+  const dashboard=wrap.querySelector('#dashboard');
+  const oldGrid=wrap.querySelector(':scope > .grid');
+  if(dashboard&&oldGrid){
+    const incomeCard=oldGrid.querySelector('#incAmt')?.closest('.card');
+    if(incomeCard){
+      incomeCard.classList.add('dashboard-income-card');
+      incomeCard.querySelector('h3')?.replaceChildren(document.createTextNode('Add income'));
+      const label=incomeCard.querySelector('.small');
+      if(label)label.textContent='Record business income. Your totals and cash-flow chart update after saving.';
+      const anchor=dashboard.querySelector('.dash-actions');
+      if(anchor)anchor.insertAdjacentElement('afterend',incomeCard);else dashboard.appendChild(incomeCard);
+    }
+    oldGrid.style.display='none';
+    oldGrid.dataset.page='hidden';
+  }
+  wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(function(c){
+    let page='home';
+    if(c.id==='dashboard')page='dashboard';
+    else if(c.id==='dashExtra')page='hidden';
+    else if(c.id==='scan')page='scan';
+    else if(c.id==='receipts')page='receipts';
+    else if(c.id==='reportsFull'||c.id==='aiInsights')page='reports';
+    else if(c.id==='securityLegal'||c.id==='vaultList')page='settings';
+    else{
+      const txt=(c.innerText||'').slice(0,180);
+      if(/Settings|Backup \/ Restore|Support \+ Privacy|Document Vault/.test(txt))page='settings';
+      else if(/Reports & Document Vault|Monthly Report|Annual Tax Report/.test(txt))page='reports';
+    }
+    c.dataset.page=page;
+  });
+  dashboard?.querySelectorAll('.dashboard-income-card').forEach(c=>c.dataset.page='dashboard');
+}
+function showTab(id,btn){
+  assignPages();const wrap=document.querySelector('#app .wrap');
+  if(wrap){
+    wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(c=>{
+      c.style.display=(c.dataset.page===id)?'':'none';
+    });
+    const dashboardIncome=wrap.querySelector('#dashboard .dashboard-income-card');
+    if(dashboardIncome)dashboardIncome.style.display=(id==='dashboard')?'':'none';
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));
+  if(btn)btn.classList.add('on');else{const map={home:0,scan:1,receipts:2,dashboard:3,settings:4};const buttons=document.querySelectorAll('.tabs button');if(buttons[map[id]])buttons[map[id]].classList.add('on');}
+  const foot=document.querySelector('footer');if(foot)foot.style.display=id==='home'?'':'none';
+}
 render();renderIncome();
 </script>
 <!-- PROFESSIONAL FOOTER - TaxSnap AI -->
