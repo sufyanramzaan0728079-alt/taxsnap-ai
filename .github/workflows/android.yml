@@ -20,9 +20,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-taxsnap-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+            ~/.android/debug.keystore
+          key: ${{ runner.os }}-taxsnap-gradle-v23-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-taxsnap-gradle-
+            ${{ runner.os }}-taxsnap-gradle-v23-
       - name: Package complete web app
         run: |
           set -euo pipefail
