@@ -994,7 +994,16 @@ render();renderIncome();
   calc=function(){try{renderIncome();renderDashboardExtra();}catch(e){}};
   setCountry=function(c){
     if(c!=='UK'&&c!=='USA')return;
-    country=c;cur=c==='UK'?'£':'
+    country=c;cur=c==='UK'?'£':'$';
+    try{localStorage.setItem('taxsnap_country',c);}catch(e){}
+    if($('ukBtn'))$('ukBtn').classList.toggle('on',c==='UK');
+    if($('usBtn'))$('usBtn').classList.toggle('on',c==='USA');
+    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
+    if($('setCountry'))$('setCountry').textContent=c;
+    if($('receiptCur'))$('receiptCur').value=c==='UK'?'£ GBP — UK Locked':'$ USD — USA Locked';
+    if($('incCur'))$('incCur').value=c==='UK'?'£ GBP':'$ USD';
+    render();renderTrips();renderDashboardExtra();calc();
+  };
 
   // Replace misleading demo login and OCR copy with accurate descriptions.
   login=function(){if($('loginMsg'))$('loginMsg').textContent='Enter your email and request a secure sign-in link.';};
