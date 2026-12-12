@@ -1059,6 +1059,8 @@ render();renderIncome();
     try{
       const saved=localStorage.getItem('taxsnap_country');if(saved==='UK'||saved==='USA'){country=saved;cur=saved==='UK'?'£':'$';}
       if($('ukBtn'))$('ukBtn').classList.toggle('on',country==='UK');if($('usBtn'))$('usBtn').classList.toggle('on',country==='USA');
+      if($('receiptCur'))$('receiptCur').value=country==='UK'?'£ GBP — UK Locked':'$ USD — USA Locked';
+      if($('incCur'))$('incCur').value=country==='UK'?'£ GBP':'$ USD';
       if($('countryInfo'))$('countryInfo').textContent=country==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
       render();renderIncome();renderTrips();renderVault();renderDashboardExtra();
       if(typeof assignPages==='function')assignPages();
