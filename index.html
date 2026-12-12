@@ -18,38 +18,135 @@
 <meta name="twitter:image" content="https://taxsnap-ai-one.vercel.app/icon.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TaxSnap AI","applicationCategory":"FinanceApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"description":"Free receipt scanner and expense tracker for self-employed in UK and USA. Scan receipts with OCR, track income, mileage and expenses, monthly and annual reports, one-tap backup.","url":"https://taxsnap-ai-one.vercel.app/"}</script><link rel="icon" type="image/png" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-let SB=null;function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
-async function saveSB(){
-  const u=(document.getElementById('sbUrl')?.value||'').trim();
-  const k=(document.getElementById('sbKey')?.value||'').trim();
-  const msg=document.getElementById('sbMsg');
-  if(!u||!k){if(msg)msg.textContent='Enter the Supabase project URL and publishable/anon key.';return;}
-  let parsed;try{parsed=new URL(u);}catch(e){if(msg)msg.textContent='Invalid Supabase URL.';return;}
-  if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.supabase.co')){if(msg)msg.textContent='Use your HTTPS Supabase project URL.';return;}
-  if(k.length<20){if(msg)msg.textContent='The key looks incomplete. Use only the publishable/anon key, never service_role.';return;}
-  if(!window.supabase){if(msg)msg.textContent='Supabase library did not load. Check your connection and reload.';return;}
+const TAXSNAP_SUPABASE_URL='https://ivtgidrzyxnkoqueelqy.supabase.co';
+const TAXSNAP_SUPABASE_KEY='sb_publishable_EnVSJSd4bLEBXRVjAzK5Yw_7FBAZql_';
+let SB=(window.supabase&&TAXSNAP_SUPABASE_URL&&TAXSNAP_SUPABASE_KEY)?window.supabase.createClient(TAXSNAP_SUPABASE_URL,TAXSNAP_SUPABASE_KEY):null;
+function safeParse(k){try{const raw=localStorage.getItem(k);const value=raw?JSON.parse(raw):[];return Array.isArray(value)?value:[]}catch(e){return[]}}
+let taxSnapCloudHydrating=false;
+let taxSnapLocalIsolationReady=true;
+const taxSnapDataKeys={taxsnap_v3:'receipts',taxsnap_incomes:'incomes',taxsnap_trips:'trips',taxsnap_vault:'vault'};
+async function syncLocalDataToCloud(){
+  if(!SB)return;
+  const {data:{session},error:sessionError}=await SB.auth.getSession();
+  if(sessionError)throw sessionError;
+  if(!session?.user?.id)return;
+  const userId=session.user.id;
+  const ownerKey='taxsnap_local_owner';
+  const pendingKey='taxsnap_switch_pending_from';
+  const previousOwner=localStorage.getItem(ownerKey);
+  taxSnapLocalIsolationReady=false;
+  taxSnapCloudHydrating=true;
   try{
-    const client=window.supabase.createClient(u,k);
-    const result=await client.auth.getSession();
-    if(result.error)throw result.error;
-    localStorage.setItem('taxsnap_sb_url',u);
-    localStorage.setItem('taxsnap_sb_key',k);
-    SB=client;
-    if(msg)msg.textContent='Supabase authentication client configured. Receipt, income, mileage and vault cloud sync are NOT enabled in this build.';
-  }catch(e){if(msg)msg.textContent='Supabase setup failed: '+(e?.message||String(e));}
+    if(previousOwner&&previousOwner!==userId){
+      if(localStorage.getItem(pendingKey)!==previousOwner){
+        for(const key of Object.keys(taxSnapDataKeys)){
+          const current=localStorage.getItem(key);
+          if(current!==null)localStorage.setItem('taxsnap_cache_'+previousOwner+'_'+key,current);
+        }
+        localStorage.setItem(pendingKey,previousOwner);
+      }
+      for(const key of Object.keys(taxSnapDataKeys)){
+        const cached=localStorage.getItem('taxsnap_cache_'+userId+'_'+key);
+        localStorage.removeItem(key);
+        localStorage.setItem(key,cached||'[]');
+      }
+    }
+    localStorage.setItem(ownerKey,userId);
+    localStorage.removeItem(pendingKey);
+    taxSnapLocalIsolationReady=true;
+  }catch(isolationError){
+    throw new Error('Could not safely separate this device data between accounts. Free up device storage, then sign in again.');
+  }finally{taxSnapCloudHydrating=false;}
+  const {data:rows,error}=await SB.from('user_data').select('data_type,data').eq('user_id',userId);
+  if(error)throw error;
+  const names=['receipts','incomes','trips','vault'];
+  const keyByType={receipts:'taxsnap_v3',incomes:'taxsnap_incomes',trips:'taxsnap_trips',vault:'taxsnap_vault'};
+  const localVault=safeParse('taxsnap_vault');
+  const vaultKey=item=>[item.name||'',item.year||'',item.d||''].join('|');
+  const localValues={
+    receipts:safeParse('taxsnap_v3'),
+    incomes:safeParse('taxsnap_incomes'),
+    trips:safeParse('taxsnap_trips'),
+    vault:localVault.filter(item=>item&&typeof item==='object').map(({img,...metadata})=>metadata)
+  };
+  const rowsToWrite=[];
+  taxSnapCloudHydrating=true;
+  try{
+    for(const data_type of names){
+      const remote=(rows||[]).find(row=>row.data_type===data_type);
+      const remoteRaw=remote&&Array.isArray(remote.data)?remote.data:[];
+      const remoteContainsImages=data_type==='vault'&&remoteRaw.some(item=>item&&typeof item.img==='string');
+      const remoteValues=data_type==='vault'?remoteRaw.map(item=>{if(!item||typeof item!=='object')return {};const {img,...metadata}=item;return metadata;}):remoteRaw;
+      const merged=remote?[...remoteValues]:[];
+      for(const item of localValues[data_type]){
+        const fingerprint=JSON.stringify(item);
+        if(!merged.some(existing=>JSON.stringify(existing)===fingerprint))merged.push(item);
+      }
+      if(!remote||merged.length!==remoteValues.length||remoteContainsImages){
+        rowsToWrite.push({user_id:userId,data_type,data:merged,updated_at:new Date().toISOString()});
+      }
+      if(data_type==='vault'){
+        const images=new Map(localVault.filter(item=>typeof item.img==='string'&&item.img.startsWith('data:image/')).map(item=>[vaultKey(item),item.img]));
+        const localVaultView=merged.map(item=>({...item,...(images.has(vaultKey(item))?{img:images.get(vaultKey(item))}:{})}));
+        localStorage.setItem(keyByType[data_type],JSON.stringify(localVaultView));
+      }else localStorage.setItem(keyByType[data_type],JSON.stringify(merged));
+    }
+    if(rowsToWrite.length){
+      const {error:writeError}=await SB.from('user_data').upsert(rowsToWrite,{onConflict:'user_id,data_type'});
+      if(writeError)throw writeError;
+    }
+    if(typeof receipts!=='undefined')receipts=safeParse('taxsnap_v3').filter(x=>x&&typeof x==='object');
+    if(typeof incomes!=='undefined')incomes=safeParse('taxsnap_incomes').filter(x=>x&&typeof x==='object');
+    if(typeof trips!=='undefined')trips=safeParse('taxsnap_trips').filter(x=>x&&typeof x==='object');
+    if(typeof vault!=='undefined')vault=safeParse('taxsnap_vault').filter(x=>x&&typeof x==='object');
+    try{render();renderIncome();renderTrips();renderVault();renderDashboardExtra();}catch(e){console.error('TaxSnap dashboard refresh failed:',e);}
+  }finally{taxSnapCloudHydrating=false;}
 }
+(function installTaxSnapCloudWriteThrough(){
+  const originalSetItem=Storage.prototype.setItem;
+  const originalRemoveItem=Storage.prototype.removeItem;
+  Storage.prototype.setItem=function(key,value){
+    originalSetItem.call(this,key,value);
+    const data_type=taxSnapDataKeys[key];
+    if(!data_type||taxSnapCloudHydrating||!SB)return;
+    Promise.resolve().then(async()=>{
+      try{
+        const {data:{session}}=await SB.auth.getSession();
+        if(!session?.user?.id)return;
+        const parsed=JSON.parse(value);
+        const cloudData=data_type==='vault'&&Array.isArray(parsed)?parsed.filter(item=>item&&typeof item==='object').map(({img,...metadata})=>metadata):parsed;
+        const {error}=await SB.from('user_data').upsert(
+          {user_id:session.user.id,data_type,data:cloudData,updated_at:new Date().toISOString()},
+          {onConflict:'user_id,data_type'}
+        );
+        if(error)console.error('TaxSnap cloud sync failed:',error.message);
+      }catch(err){console.error('TaxSnap cloud sync failed:',err?.message||err);}
+    });
+  };
+  Storage.prototype.removeItem=function(key){
+    originalRemoveItem.call(this,key);
+    const data_type=taxSnapDataKeys[key];
+    if(!data_type||taxSnapCloudHydrating||!SB)return;
+    Promise.resolve().then(async()=>{
+      try{
+        const {data:{session}}=await SB.auth.getSession();
+        if(!session?.user?.id)return;
+        const {error}=await SB.from('user_data').upsert(
+          {user_id:session.user.id,data_type,data:[],updated_at:new Date().toISOString()},
+          {onConflict:'user_id,data_type'}
+        );
+        if(error)console.error('TaxSnap cloud delete sync failed:',error.message);
+      }catch(err){console.error('TaxSnap cloud delete sync failed:',err?.message||err);}
+    });
+  };
+})();
 
-function saveHMRC(){let v=document.getElementById('hmrcId').value.trim();if(!v){document.getElementById('hmrcMsg').innerText='Please paste your HMRC Client ID from HMRC Developer Hub.';return}localStorage.setItem('taxsnap_hmrc_id',v);document.getElementById('hmrcMsg').innerText='Saved HMRC Client ID: '+v+' — Still Future: Live MTD filing needs HMRC approval. CSV export works now.';}
-function savePaddle(){let v=document.getElementById('paddleLink').value.trim();if(!v||!v.startsWith('https://')){document.getElementById('paddleMsg').innerText='Please paste a full Paddle Checkout link starting with https://';return}localStorage.setItem('taxsnap_paddle_link',v);document.getElementById('paddleMsg').innerText='Saved Paddle link: '+v+' — Tap Open Paddle Checkout to test.';}
-function openPaddle(){let v=(document.getElementById('paddleLink').value.trim()||localStorage.getItem('taxsnap_paddle_link')||'');if(!v){document.getElementById('paddleMsg').innerText='No Paddle link yet. Create a Product in Paddle, paste its Checkout link above, then Save.';return}window.open(v,'_blank','noopener,noreferrer');}
-function loadHMRC_Paddle(){try{let h=localStorage.getItem('taxsnap_hmrc_id');if(h&&document.getElementById('hmrcId')){document.getElementById('hmrcId').value=h;document.getElementById('hmrcMsg').innerText='Saved HMRC Client ID: '+h+' — Still Future: Live MTD filing needs HMRC approval.'}let pl=localStorage.getItem('taxsnap_paddle_link');if(pl&&document.getElementById('paddleLink')){document.getElementById('paddleLink').value=pl;document.getElementById('paddleMsg').innerText='Saved Paddle link: '+pl+' — Tap Open Paddle Checkout to test.'}}catch(e){}}
 function calcVAT(){let tot=parseFloat(document.getElementById('amount').value||0);let r=document.getElementById('vatRate').value;let v=r==='standard'?tot/6:r==='reduced'?tot*0.05/1.05:r==='sales'?tot*0.08:0;document.getElementById('vatAmt').value=v.toFixed(2)}
 async function doOCR(inp){let f=inp.files[0];if(!f)return; let n=f.name.toLowerCase(); if(n.endsWith('.json')){alert('This is a backup JSON file - please use STEP 2 Restore (Choose File) for JSON, not Scan. Scan is for receipt photos (JPG/PNG).'); inp.value=''; return;} if(n.endsWith('.pdf')){alert('PDF cannot be OCRed here - please take a photo of the receipt (JPG/PNG) or type it manually.'); inp.value=''; return;}let st=document.getElementById('ocrStatus');st.innerText='🔍 OCR reading... (Tesseract, on-device) + Image Enhance: Contrast ↑ | Please take a clear photo, flat, full receipt in frame.';try{let url=URL.createObjectURL(f);let {data:{text}}=await Tesseract.recognize(url,'eng');let lines=text.split('\n').map(s=>s.trim()).filter(Boolean);let totalM=null;for(let ln of lines){if(/total/i.test(ln)&&!/subtotal/i.test(ln)&&!/cash/i.test(ln)&&!/change/i.test(ln)){let mm=ln.match(/(\d+[.,]\d{2})/);if(mm){totalM=mm[1].replace(',','.');break}}}if(!totalM){document.getElementById('ocrStatus').innerText='No TOTAL line found - Total NOT auto-filled. Type the Total yourself. Never assume biggest number is Total.';}if(totalM)document.getElementById('amount').value=totalM;let vendorLine=lines.find(s=>!/date|total|subtotal|gst|vat|items|thank|change|cash|paid/i.test(s)&&/[A-Za-z]{3,}/.test(s));if(vendorLine)document.getElementById('vendor').value=vendorLine.replace(/[^A-Za-z0-9 &.-]/g,'').trim();let dateM=text.match(/(\d{1,2})\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s*(\d{4})/i)||text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);if(dateM){let el=document.getElementById('rdate');if(el){if(dateM[2]&&isNaN(dateM[2])){let mon={JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12'};let mm=mon[dateM[2].toUpperCase().slice(0,3)];el.value=dateM[3]+'-'+mm+'-'+dateM[1].padStart(2,'0')}else{let dd=dateM[1].padStart(2,'0'),mm=dateM[2].padStart(2,'0'),yy=dateM[3];el.value=yy+'-'+mm+'-'+dd}}}let vatM=text.match(/VAT[^\d]*(\d+[.,]\d{2})/i)||text.match(/GST[^\d]*(\d+[.,]\d{2})/i);if(vatM){let ve=document.getElementById('vatAmt');if(ve)ve.value=vatM[1]}calcVAT();document.getElementById('preview').innerHTML='<img src="'+url+'" style="width:100%;border-radius:12px">';let v=document.getElementById('vendor').value||'',a=document.getElementById('amount').value||'',d=document.getElementById('rdate')?.value||'';st.innerHTML='✅ OCR Done — PLEASE CHECK BEFORE SAVE:<br>Vendor: '+(v||'❌ Missing — type it')+'<br>Total: '+(a||'❌ Missing — type it')+'<br>Date: '+(d||'❌ Missing — pick it')+'<br>⚠️ If any is wrong, correct it, then Save. OCR can make mistakes - always check before Save. OCR can make mistakes - always check Amount, Date and Supplier before Save. Currency is NOT auto-detected reliably - check it yourself. Retake if wrong. Retake a clear photo if wrong.';if(!v||!a||!d){st.innerHTML+='<br>🔴 Some fields missing — please fill them manually.'}}catch(e){document.getElementById('ocrStatus').innerText='OCR failed — Please enter manually. Take a clear, flat, well-lit photo and try again.'}} function delReceipt(i){if(confirm('Delete this receipt?')){receipts.splice(i,1);localStorage.setItem('taxsnap_v3',JSON.stringify(receipts));render()}}
 function editReceipt(i){let r=receipts[i];let nv=prompt('Vendor?',r.v);if(nv==null)return;let na=parseFloat(prompt('Amount?',r.a)||r.a);r.v=nv;r.a=na;localStorage.setItem('taxsnap_v3',JSON.stringify(receipts));render()}
 function exportPDF(){let w=window.open('');w.document.write('<h1>TaxSnap AI Report</h1>'+receipts.map(r=>`<p>${r.d} • ${r.v} • ${r.c} • ${cur}${r.a.toFixed(2)}</p>`).join(''));w.print()}
 function exportJSON(){ try{ let d={receipts:receipts||[], incomes:(()=>{try{return JSON.parse(localStorage.getItem('taxsnap_incomes')||'[]')}catch(e){return[]}})(), trips:(()=>{try{return JSON.parse(localStorage.getItem('taxsnap_trips')||'[]')}catch(e){return[]}})(), savedAt:new Date().toISOString()}; let a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})); a.download='taxsnap-backup.json'; a.click(); alert('Backup saved as taxsnap-backup.json - use STEP 2 Restore to bring it back.'); }catch(e){ alert('Backup failed: '+e.message); } }
-// Init SB if saved
-try{let u=localStorage.getItem('taxsnap_sb_url'),k=localStorage.getItem('taxsnap_sb_key');if(u&&k&&window.supabase){SB=window.supabase.createClient(u,k);let el=document.getElementById('sbMsg');if(el)el.innerText='✅ Connected: '+u+' — Saved';}}catch(e){let el=document.getElementById('sbMsg');if(el)el.innerText='⚠️ Saved keys could not connect — please paste again and press Connect.';}
+// Supabase is initialized from the app's public project configuration above.
 
 let trips=safeParse('taxsnap_trips').filter(x=>x&&typeof x==='object');let vault=safeParse('taxsnap_vault').filter(x=>x&&typeof x==='object');
 function useReal(){alert('Demo login removed - please use your own real email to Register / Login.');}
@@ -68,15 +165,154 @@ function renderVault(){document.getElementById('vaultList').innerHTML=vault.leng
 function downloadAllDocs(){alert('Vault me '+vault.length+' documents + '+receipts.length+' receipts. Download: JSON export se sab milega.');exportJSON()}
 try{renderTrips();renderVault()}catch(e){}
 
-async function doSignup(){let em=document.getElementById('email').value, pw=document.getElementById('pass').value;if(!SB){document.getElementById('loginMsg').innerText='❌ Please connect Supabase in Settings first. Or use Real.';return}if(!em||pw.length<6){alert('Email + Password min 6 Enter');return}let {data,error}=await SB.auth.signUp({email:em,password:pw});document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Check email — Verification link sent! Verify then Login.'}
-async function doLogin(){let em=document.getElementById('email').value, pw=document.getElementById('pass').value;if(!SB){document.getElementById('loginMsg').innerText='❌ Supabase not connected — Real use .';return}let {data,error}=await SB.auth.signInWithPassword({email:em,password:pw});document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Logged in (Real Supabase) — Welcome '+em}
+// Handle Supabase magic-link return from Android App Links / custom URL scheme.
+let taxSnapAuthCallbackRunning=false;
+async function handleTaxSnapAuthCallback(rawUrl){
+  if(!SB||taxSnapAuthCallbackRunning||!rawUrl)return;
+  taxSnapAuthCallbackRunning=true;
+  const msg=document.getElementById('loginMsg');
+  try{
+    const callbackUrl=new URL(rawUrl);
+    const query=callbackUrl.searchParams;
+    const hash=new URLSearchParams(callbackUrl.hash.replace(/^#/,''));
+    let result=null;
+    const accessToken=hash.get('access_token');
+    const refreshToken=hash.get('refresh_token');
+    const code=query.get('code');
+    const tokenHash=query.get('token_hash');
+    const type=query.get('type')||'magiclink';
+    if(accessToken&&refreshToken){
+      result=await SB.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
+    }else if(code){
+      result=await SB.auth.exchangeCodeForSession(code);
+    }else if(tokenHash){
+      result=await SB.auth.verifyOtp({token_hash:tokenHash,type});
+    }else{
+      throw new Error('The sign-in link did not contain a usable verification token. Request a new link.');
+    }
+    if(result.error)throw result.error;
+    const {data:{session},error:sessionError}=await SB.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session)throw new Error('Email verification finished, but no active session was returned.');
+    if(msg)msg.textContent='Email verified. Opening your private dashboard…';
+    // Authentication must not be blocked by a temporary database/RLS sync error.
+    // Open the account first, then sync in the background and report its status.
+    openTaxSnapApp();
+    const syncStatus=document.getElementById('appSyncStatus');
+    if(syncStatus){syncStatus.textContent='Signed in. Syncing your records…';syncStatus.classList.remove('hidden');}
+    try{
+      await syncLocalDataToCloud();
+      if(syncStatus){syncStatus.textContent='Your account is connected and records are synced.';syncStatus.classList.remove('hidden');}
+    }catch(syncError){
+      console.error('TaxSnap cloud sync needs attention:',syncError);
+      if(!taxSnapLocalIsolationReady){
+        document.getElementById('app')?.classList.add('hidden');
+        document.getElementById('accountGate')?.classList.remove('hidden');
+        if(msg)msg.textContent='Sign-in worked, but this device could not safely separate account data. Please contact support before continuing.';
+        if(syncStatus)syncStatus.classList.add('hidden');
+        return;
+      }
+      if(syncStatus){syncStatus.textContent='Signed in. Cloud sync needs attention: '+(syncError?.message||'Please check your connection.');syncStatus.classList.remove('hidden');}
+    }
+  }catch(e){
+    console.error('TaxSnap auth callback failed:',e);
+    const gate=document.getElementById('accountGate');
+    if(gate)gate.classList.remove('hidden');
+    if(msg)msg.textContent='Sign-in verification failed: '+(e?.message||String(e))+' Please request a fresh link.';
+  }finally{taxSnapAuthCallbackRunning=false;}
+}
+async function installTaxSnapDeepLinkHandler(){
+  const Cap=window.Capacitor;
+  if(!Cap||Cap.isNativePlatform?.()!==true)return;
+  try{
+    // Capacitor 6 plugins must be registered in the WebView before their
+    // native bridge methods can be called. The legacy Plugins map is fallback only.
+    const App=Cap.Plugins?.App||(typeof Cap.registerPlugin==='function'?Cap.registerPlugin('App'):null);
+    if(!App||typeof App.addListener!=='function'){
+      throw new Error('The native App plugin is not available in this build.');
+    }
+    await App.addListener('appUrlOpen',async event=>{
+      if(event?.url)await handleTaxSnapAuthCallback(event.url);
+    });
+    const launch=await App.getLaunchUrl();
+    if(launch?.url)await handleTaxSnapAuthCallback(launch.url);
+
+    // Android system Back: return to Home first, then require a deliberate
+    // second press to exit instead of silently swallowing the native event.
+    let lastBackPressAt=0;
+    await App.addListener('backButton',()=>{
+      const gate=document.getElementById('accountGate');
+      const app=document.getElementById('app');
+      const isGateVisible=gate&&!gate.classList.contains('hidden');
+      const isAppVisible=app&&!app.classList.contains('hidden');
+      if(isGateVisible||!isAppVisible){
+        const now=Date.now();
+        if(now-lastBackPressAt<2000){App.exitApp();return;}
+        lastBackPressAt=now;
+        const msg=document.getElementById('loginMsg');
+        if(msg)msg.textContent='Press Back again to close TaxSnap AI.';
+        return;
+      }
+      if(window.taxSnapActiveTab&&window.taxSnapActiveTab!=='home'){
+        showTab('home');
+        lastBackPressAt=0;
+        return;
+      }
+      const now=Date.now();
+      if(now-lastBackPressAt<2000){App.exitApp();return;}
+      lastBackPressAt=now;
+      let hint=document.getElementById('backExitHint');
+      if(!hint){
+        hint=document.createElement('div');
+        hint.id='backExitHint';
+        hint.setAttribute('role','status');
+        hint.style.cssText='position:fixed;bottom:82px;left:50%;transform:translateX(-50%);z-index:9999;background:#111827;color:#fff;border:1px solid #d4af37;border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 4px 18px #0008;white-space:nowrap';
+        document.body.appendChild(hint);
+      }
+      hint.textContent='Press Back again to exit';
+      hint.style.display='block';
+      setTimeout(()=>{if(hint)hint.style.display='none';},1900);
+    });
+  }catch(e){
+    console.error('TaxSnap deep-link listener could not start:',e);
+    const msg=document.getElementById('loginMsg');
+    if(msg)msg.textContent='App sign-in callback could not start. Please close and reopen the app, then request a fresh link.';
+  }
+}
+installTaxSnapDeepLinkHandler();
+
+async function sendSignInLink(){
+  const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
+  const msg=document.getElementById('loginMsg');
+  if(!SB){if(msg)msg.textContent='Supabase is not configured. Ask the app administrator to finish setup.';return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){if(msg)msg.textContent='Enter a valid email address.';return;}
+  if(msg)msg.textContent='Sending secure sign-in link…';
+  try{
+    const {error}=await SB.auth.signInWithOtp({
+      email:em,
+      options:{
+        shouldCreateUser:true,
+        emailRedirectTo:'taxsnap://auth-callback'
+      }
+    });
+    if(error)throw error;
+    if(msg)msg.textContent='Sign-in link sent. Open the latest email on this device. The link will return you to TaxSnap AI.';
+  }catch(e){if(msg)msg.textContent='Could not send sign-in link: '+(e?.message||String(e));}
+}
+async function doLogin(){return sendSignInLink();}
+async function doSignup(){return sendSignInLink();}
 async function doReset(){let em=document.getElementById('email').value;if(!SB||!em){alert('Email Enter + Supabase Connect ');return}let {error}=await SB.auth.resetPasswordForEmail(em);document.getElementById('loginMsg').innerText=error?'❌ '+error.message:'✅ Reset email sent to '+em+' — inbox check .'}
-async function doLogout(){if(SB)await SB.auth.signOut();document.getElementById('loginMsg').innerText='Logged out.'}
+async function doLogout(){
+  if(SB){const {error}=await SB.auth.signOut();if(error)throw error;}
+  document.getElementById('app')?.classList.add('hidden');
+  document.getElementById('accountGate')?.classList.remove('hidden');
+  const msg=document.getElementById('loginMsg');if(msg)msg.textContent='You have been signed out. Enter your email to continue.';
+}
 
 let incomes=safeParse('taxsnap_incomes').filter(x=>x&&typeof x==='object');
-function toBase(amount, curLabel){if(curLabel.includes('€'))return amount*parseFloat(document.getElementById('fxRate')?.value||0.85);if(curLabel.includes('$')&&cur==='£')return amount*0.79;if(curLabel.includes('£')&&cur==='$')return amount*1.27;return amount}
+function toBase(amount, curLabel){curLabel=String(curLabel||cur||'');if(curLabel.includes('€'))return amount*parseFloat(document.getElementById('fxRate')?.value||0.85);if(curLabel.includes('$')&&cur==='£')return amount*0.79;if(curLabel.includes('£')&&cur==='$')return amount*1.27;return amount}
 function addIncome(){let a=parseFloat(document.getElementById('incAmt').value||0);if(!a){alert('Income Please enter amount');return}incomes.unshift({a:a,type:document.getElementById('incType').value,cur:document.getElementById('incCur').value,d:new Date().toISOString().slice(0,10)});localStorage.setItem('taxsnap_incomes',JSON.stringify(incomes));renderIncome();render()}
-function renderIncome(){let tot=incomes.reduce((s,x)=>s+toBase(x.a,x.cur),0);let exp=receipts.reduce((s,r)=>s+(r.base||r.a),0);let profit=tot-exp;document.getElementById('totalIncome').innerText=cur+tot.toFixed(2);document.getElementById('totalExp2').innerText=cur+exp.toFixed(2);document.getElementById('netProfit').innerText=cur+profit.toFixed(2);document.getElementById('netProfit').style.color=profit>=0?'#4ade80':'#f87171';let np2=document.getElementById('netProfit2');if(np2)np2.innerText=cur+profit.toFixed(2);document.getElementById('incomeList').innerHTML=incomes.length?incomes.map((x,i)=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #1e293b"><span>${x.type} • ${x.d} • ${x.cur}</span><b>${cur}${toBase(x.a,x.cur).toFixed(2)}</b></div>`).join(''):'<p class="small">No income yet — + Add Income tap.</p>';document.getElementById('taxReserve').innerText=cur+(Math.max(profit,0)*0.2).toFixed(2);document.getElementById('afterTax').innerText=cur+(profit-Math.max(profit,0)*0.2).toFixed(2)}
+function renderIncome(){let tot=incomes.reduce((s,x)=>s+toBase(x.a,x.cur),0);let exp=receipts.reduce((s,r)=>s+(r.base||r.a),0);let profit=tot-exp;document.getElementById('totalIncome').innerText=cur+tot.toFixed(2);document.getElementById('totalExp2').innerText=cur+exp.toFixed(2);document.getElementById('netProfit').innerText=cur+profit.toFixed(2);document.getElementById('netProfit').style.color=profit>=0?'#4ade80':'#f87171';let np2=document.getElementById('netProfit2');if(np2)np2.innerText=cur+profit.toFixed(2);document.getElementById('incomeList').innerHTML=incomes.length?incomes.map((x,i)=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #1e293b"><span>${x.type} • ${x.d} • ${x.cur}</span><b>${cur}${toBase(x.a,x.cur).toFixed(2)}</b></div>`).join(''):'<p class="small">No income yet — + Add Income tap.</p>';document.getElementById('taxReserve').innerText=cur+(Math.max(profit,0)*0.2).toFixed(2);document.getElementById('afterTax').innerText=cur+(profit-Math.max(profit,0)*0.2).toFixed(2);renderDashboardExtra()}
 // OCR Test with generated images
 function makeTestImg(kind){let c=document.createElement('canvas');c.width=600;c.height=220;let x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,600,220);x.fillStyle='#000';x.font='bold 32px Arial';if(kind==='clean'){x.fillText('TESCO',20,50);x.font='24px Arial';x.fillText('Total: 24.50',20,110);x.fillText('Date: 12-11-2026',20,150)}else if(kind==='faded'){x.globalAlpha=0.35;x.fillText('FADED RECEIPT',20,50);x.font='20px Arial';x.fillText('Total: 18.99 (faded)',20,110);x.fillText('Date: ??-11-2026',20,150)}else{x.fillText('Handwritten se likha',20,50);x.font='24px Arial';x.fillText('Tea - 150',20,110);x.fillText('Tea - 150',20,150)}return c.toDataURL()}
 async function runOCRTest(kind){let label=kind==='clean'?'Clean Receipt':kind==='faded'?'Faded Thermal':'Handwritten';document.getElementById('ocrTestOut').innerHTML=`<b>${label} — Testing...</b> (Tesseract on-device)`;try{let {data:{text}}=await Tesseract.recognize(makeTestImg(kind),'eng');let expected=kind==='clean'?'24.50':kind==='faded'?'18.99':'150';let found=text.includes(expected)?'✅ FOUND':'❌ NOT FOUND';document.getElementById('ocrTestOut').textContent=label+' — '+found+'. OCR output: '+text.slice(0,120)+'. This sample is not an accuracy benchmark.'}catch(e){document.getElementById('ocrTestOut').innerHTML=`${label} — OCR fail. Manual entry .`}}
@@ -93,10 +329,10 @@ try{render();renderIncome();renderTrips();}catch(err){}
 alert('Restored! '+(hasR?d.receipts.length:0)+' receipts, '+(hasI?d.incomes.length:0)+' income, '+(hasT?d.trips.length:0)+' trips.');inp.value='';}
 catch(err){alert('Backup file wrong - File: '+f.name+' - Not a TaxSnap backup JSON. Starts with: '+(String(e.target.result||'').slice(0,120)));inp.value='';}};
 r.onerror=function(){alert('Could not read file - try again.');inp.value='';};r.readAsText(f);}catch(err){alert('Restore failed: '+(err.message||err));inp.value='';}}
-function clearOnlyTaxSnapKeys(){var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('taxsnap')===0)keys.push(k);}keys.forEach(function(k){localStorage.removeItem(k);});return keys.length;}
+function clearOnlyTaxSnapKeys(){var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('taxsnap')===0)keys.push(k);}taxSnapCloudHydrating=true;try{keys.forEach(function(k){localStorage.removeItem(k);});}finally{taxSnapCloudHydrating=false;}return keys.length;}
 window.addEventListener('error',e=>{try{document.getElementById('ocrStatus').innerText='Error: '+(e.message||'Something went wrong')+' - Reload and try again. Take Backup first.';}catch(err){}console.log('TaxSnap error:',e.message)});
 </script><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<link rel="icon" href="data:image/jpeg;base64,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"><link rel="preload" as="image" href="splash.png"><link rel="preload" as="image" href="onboard1.png">
+<link rel="icon" href="data:image/jpeg;base64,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"><link rel="preload" as="image" href="splash.png">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:#050816;color:#fff}
 a{color:#7dd3fc}.top{position:fixed;inset:0;z-index:100;background:#050816;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
@@ -110,6 +346,71 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 .onb-img{width:100%;border-radius:16px;max-height:52vh;object-fit:cover}.dots{letter-spacing:6px;color:#94a3b8}
 .hidden{display:none!important}.pill{padding:8px 12px;border-radius:999px;background:#1e293b;border:1px solid #334155;cursor:pointer}.pill.on{background:#fbbf24;color:#111;border-color:#fbbf24}
 .price{font-size:34px;font-weight:900}.small{color:#94a3b8;font-size:13px;line-height:1.5}
+
+/* Compact premium dashboard: tighter cards, shorter labels, less scrolling */
+.compact-dashboard{padding:14px;margin:10px 0 16px;border-radius:19px}
+.compact-dashboard .dash-topline{align-items:center;margin-bottom:12px;gap:8px}
+.compact-dashboard .dash-eyebrow{font-size:8px;letter-spacing:1.5px;margin-bottom:3px}
+.compact-dashboard .dash-topline h2{font-size:23px}
+.compact-dashboard .dash-period{font-size:8px;padding:5px 8px}
+.compact-dashboard .dash-kpis{gap:7px}
+.compact-dashboard .dash-kpi{padding:11px 10px;border-radius:13px}
+.compact-dashboard .dash-kpi-label{font-size:9px;letter-spacing:.8px}
+.compact-dashboard .dash-kpi strong{font-size:20px;margin:7px 0 1px}
+.compact-dashboard .dash-kpi .dash-not-calculated{font-size:14px}
+.compact-dashboard .dash-kpi-note,.compact-dashboard .dash-subtitle{display:none}
+.compact-dashboard .dash-actions{gap:7px;margin:10px 0}
+.compact-dashboard .dash-action{padding:9px 6px;border-radius:11px;font-size:11px;gap:5px}
+.compact-dashboard .dash-action span{font-size:14px}
+.compact-dashboard .dash-panels{gap:8px}
+.compact-dashboard .dash-panel{padding:11px;margin-bottom:8px;border-radius:14px}
+.compact-dashboard .dash-panel h3{font-size:13px}
+.compact-dashboard .dash-chart{min-height:94px;margin-top:5px;padding-top:5px}
+.compact-dashboard .dash-categories{padding-top:5px;font-size:11px}
+.compact-dashboard .dash-categories>div{padding:5px 0!important}
+.compact-dashboard .dash-recent-content{margin-top:6px;font-size:11px;line-height:1.55}
+.compact-dashboard .dash-disclaimer{font-size:9px;margin-top:6px}
+@media(max-width:700px){
+ .compact-dashboard{padding:12px;margin:8px 0 12px}
+ .compact-dashboard .dash-kpi{padding:10px 9px}
+ .compact-dashboard .dash-kpi strong{font-size:18px}
+ .compact-dashboard .dash-actions{margin:8px 0}
+ .compact-dashboard .dash-panel{padding:10px}
+ .compact-dashboard .dash-chart{min-height:88px}
+}
+/* Premium midnight-navy and gold dashboard */
+.premium-dashboard{--navy:#080e1c;--panel:#101a2b;--panel2:#142238;--gold:#d9b66b;--gold2:#f0d79a;--muted:#91a0b6;background:radial-gradient(ellipse at 85% 0%,rgba(190,151,76,.12),transparent 36%),#080e1c;border:1px solid #26344a;border-radius:24px;padding:clamp(16px,3vw,28px);margin:16px 0 24px;color:#f5f3ed;box-shadow:0 20px 55px rgba(0,0,0,.25)}
+.premium-dashboard *{box-sizing:border-box}.dash-topline{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:22px}.dash-eyebrow{font-size:10px;letter-spacing:2.2px;color:var(--gold);font-weight:800;margin-bottom:8px}.dash-topline h2{font-size:clamp(23px,4vw,30px);line-height:1.15;margin:0;color:#fff;letter-spacing:-.6px}.dash-subtitle{margin:7px 0 0;color:var(--muted);font-size:13px}.dash-period{border:1px solid #665638;border-radius:99px;padding:7px 10px;color:var(--gold2);font-size:9px;letter-spacing:1px;white-space:nowrap}
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dash-kpi{min-width:0;padding:16px 14px;border:1px solid #29384e;border-radius:17px;background:linear-gradient(145deg,#142238,#0e1828)}.dash-kpi-label{display:block;font-size:9px;letter-spacing:1.25px;color:#aab5c6;font-weight:800}.dash-kpi strong{display:block;margin:12px 0 7px;font-size:clamp(18px,2.5vw,25px);line-height:1.1;overflow-wrap:anywhere;color:#fff;font-variant-numeric:tabular-nums}.dash-kpi-note{font-size:10px;color:#8291a8}.dash-kpi-featured{background:linear-gradient(145deg,#d9b66b,#b38b43);border-color:#f0d79a;color:#151a22}.dash-kpi-featured .dash-kpi-label,.dash-kpi-featured strong,.dash-kpi-featured .dash-kpi-note{color:#171b23}.dash-kpi .dash-not-calculated{font-size:16px;color:#f0d79a}
+.dash-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0}.dash-action{min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 8px;border-radius:13px;border:1px solid #33435b;background:#142238;color:#e9edf3;font-weight:700;font-size:12px;cursor:pointer}.dash-action span{font-size:16px;color:var(--gold2)}.dash-action-primary{background:var(--gold);border-color:var(--gold);color:#171b23}.dash-action-primary span{color:#171b23}
+.dash-panels{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}.dash-panel{min-width:0;background:linear-gradient(145deg,#111d30,#0d1727);border:1px solid #29384e;border-radius:18px;padding:17px;margin:0 0 12px}.dash-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.dash-panel h3{font-size:15px;margin:0;color:#fff}.dash-panel-head p{font-size:11px;color:var(--muted);margin:5px 0 0}.dash-live-dot{font-size:9px;letter-spacing:1px;color:#b9c7d8;white-space:nowrap}.dash-chart{display:flex;align-items:flex-end;gap:8px;min-height:130px;margin-top:14px;padding:12px 4px 0;background:transparent!important}.dash-chart>div{flex:1}.dash-chart small{font-size:10px!important;color:#9aa9bd!important}.dash-legend{display:flex;gap:18px;margin-top:8px;color:#aeb9c8;font-size:10px}.dash-legend span{display:flex;align-items:center;gap:6px}.dash-legend i{width:7px;height:7px;border-radius:50%;display:inline-block}.legend-income{background:#d9b66b}.legend-expense{background:#6e8db5}.dash-categories{padding-top:14px;color:#d7deea;font-size:12px}.dash-categories>div{border-bottom:1px solid #26364b!important;padding:9px 0!important}.dash-empty{color:#8493a8;font-size:12px;line-height:1.5}.dash-recent{margin-top:0}.dash-recent-content{margin-top:14px;color:#cbd5e1;font-size:12px;line-height:1.8;overflow-wrap:anywhere}.dash-text-button{background:none;border:0;color:var(--gold2);font-size:11px;font-weight:700;cursor:pointer}.dash-disclaimer{margin:12px 2px 0;color:#7f8da2;font-size:10px;line-height:1.6}
+#dashboard{scroll-margin-top:16px}#app .card,#app .grid>.card{border-color:#26344a}
+@media(max-width:700px){.dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-panels{grid-template-columns:1fr}.dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-topline{align-items:flex-start}.dash-period{font-size:8px;padding:6px 8px}.dash-kpi{padding:14px 12px}.dash-chart{min-height:118px}}
+@media(max-width:360px){.dash-topline{display:block}.dash-period{display:inline-block;margin-top:12px}}
+
+
+/* Dashboard structure: keep the premium overview as the single dashboard and remove legacy duplicate panel. */
+#dashboard .dashboard-income-card{display:block!important;margin:12px 0 0;padding:14px 16px;border:1px solid #29384e;border-radius:16px;background:linear-gradient(145deg,#142238,#0e1828);color:#f5f3ed;box-shadow:none}
+#dashboard .dashboard-income-card h3{margin:0 0 8px;color:#fff;font-size:14px}
+#dashboard .dashboard-income-card .small{color:#91a0b6}
+#dashboard .dashboard-income-card input,#dashboard .dashboard-income-card select{max-width:100%;margin:5px 0}
+#dashboard .dashboard-income-card button{margin-top:6px}
+#dashboard .dashboard-income-card #incomeList{margin-top:8px;color:#dbe3ef;font-size:12px}
+#dashboard .dashboard-income-card>p:not(.small){font-size:11px;color:#cbd5e1}
+@media(max-width:700px){#dashboard{padding:14px;border-radius:18px}.dash-kpi strong{font-size:20px}.dash-panel{padding:13px}.dash-actions{margin:12px 0}}
+
+/* Native login screen: compact, phone-first layout */
+.auth-gate{width:100%;min-height:100vh;min-height:100dvh;height:auto;overflow-y:auto;overscroll-behavior:contain;justify-content:center;align-items:center;padding:calc(22px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom))}
+.auth-gate .wrap{width:100%;max-width:420px;padding:0;margin:auto}
+.auth-gate h2{font-size:21px;line-height:1.2;margin:0 0 10px}
+.auth-gate .card{width:100%;margin:14px 0 0;padding:20px;border-radius:18px}
+.auth-gate .card h2{font-size:18px;margin:0 0 14px}
+.auth-gate .card input{width:100%;min-height:48px;font-size:16px;margin:4px 0 12px}
+.auth-gate .card .btn{width:100%;min-height:48px;font-size:15px}
+.auth-gate p{max-width:100%;overflow-wrap:anywhere}
+#appSyncStatus{margin:8px 0 12px;padding:10px 12px;border:1px solid #665638;border-radius:10px;background:#171f2d;color:#f0d79a;font-size:12px}
+@media(max-width:480px){.auth-gate{padding-left:16px;padding-right:16px}.auth-gate .card{padding:17px}.auth-gate> .wrap>p{font-size:12px}}
+@media(max-height:520px){.auth-gate{justify-content:flex-start;padding-top:16px;padding-bottom:16px}}
 </style></head>
 <body>
 
@@ -124,89 +425,93 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <p class="small" style="margin:8px 0">🧾 Bills & Receipts • 🏨 Hotel Invoices • 🛵 Delivery Records • 📁 Business Documents</p>
 <p style="margin:8px 0;font-size:13px;color:#fde68a"><b>UK & USA • Self-Employed • Delivery Drivers • Freelancers</b></p>
 <div style="background:#1e293b;padding:10px 18px;border-radius:999px;display:inline-block">Loading… Please Wait</div>
-<div style="background:#1e293b;border:1px solid #fbbf24;border-radius:14px;padding:10px 14px;margin:10px auto;max-width:360px"><b style="color:#fbbf24">👤 Founder & Creator</b><br><b style="font-size:18px">Sufyan Ali</b><br><span style="color:#cbd5e1;font-size:13px">TaxSnap AI ka Founder<br>“I built this app for myself — now it's for everyone.”</span></div><p class="small" style="margin-top:6px">Made by Sufyan Ali • Support: sufyanramzaan0728079@gmail.com</p>
+<p class="small" style="margin-top:6px">Made by Sufyan Ali • Support: sufyanramzaan0728079@gmail.com</p>
 <p class="small" style="color:#64748b">Early Access • Free</p>
 </div>
 </div>
 
-<!-- ONBOARDING 4 PAGES -->
-<div id="onboard" class="top hidden">
+<!-- EMAIL MAGIC-LINK ACCOUNT GATE -->
+<div id="accountGate" class="top auth-gate hidden">
 <div class="wrap" style="width:100%;max-width:520px">
-<img id="onbImg" class="onb-img" src="onboard1.png" loading="eager" decoding="async" fetchpriority="high" alt="Onboarding">
-<h2 id="onbTitle" style="margin:14px 0 6px">SNAP AI</h2>
-<p id="onbText" class="small" style="font-size:15px;color:#e2e8f0">Scan Smarter. Work Faster. Your Receipt & Document Assistant.</p>
-<p class="dots" id="onbDots">● ○ ○ ○</p>
-<div style="display:flex;gap:10px;justify-content:center">
-<button class="btn ghost" onclick="onbBack()">← Back</button>
-<button class="btn gold" id="onbNext" onclick="onbNext()">Next →</button>
+<h2>TaxSnap AI</h2>
+<p class="small">Sign in or create your account with your email. Your personal dashboard opens after you open the secure sign-in link sent to your inbox.</p>
+<div class="card"><h2>🔐 Login / Register</h2>
+<input id="email" type="email" autocomplete="email" placeholder="Your email address">
+<button class="btn blue" onclick="sendSignInLink()">Send sign-in link</button>
+<p id="loginMsg" class="small" aria-live="polite"></p>
+<p class="small">New email addresses are registered automatically. Open the latest TaxSnap AI sign-in link on this device to continue.</p>
 </div>
-<div style="margin-top:10px"><button onclick="finishOnboard()" style="background:none;border:0;color:#94a3b8;cursor:pointer">Skip →</button></div>
-</div></div>
+</div>
+</div>
 
 <!-- APP -->
 <div id="app" class="hidden">
 <div class="wrap" style="padding-bottom:90px">
 <div style="display:flex;justify-content:space-between;align-items:center"><div><h1 style="margin:0">TaxSnap <span style="color:#fbbf24">AI</span></h1><p class="small" style="margin:0">Scan Smarter. Work Faster. • UK & USA • Made by Sufyan Ali</p></div><span class="badge">Early Access • Free</span></div>
+<div id="appSyncStatus" class="hidden" role="status" aria-live="polite"></div>
 
 <!-- LANDING / PRICING -->
 <div class="card"><h2>Your Receipts, Sorted in Seconds</h2><p class="small">Snap a receipt → OCR reads total, date, vendor → Saved in your Receipts. OCR suggestions can be reviewed and saved. CSV export is for your own records; it is not HMRC MTD software, an IRS filing tool or a live government API connection.</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan Receipt</button><button class="btn blue" onclick="showTab('dashboard')">📊 Open Dashboard</button></div>
 <p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b></p></div>
 
-<div class="card" style="border:2px solid #fbbf24"><h2>👤 My Role — Founder Story</h2><p><b>Sufyan Ali — Founder & Creator</b></p><p class="small">I built this app with my own hard work. There was no light in my village, my phone battery was at 7%, friends left — but I did not give up. TaxSnap AI is my dream — for self-employed people, delivery drivers and freelancers in the UK & USA — so their accounts are easy to manage.<br><br><b>My Role:</b> Founder • Idea • Design • Testing • Support — I did everything myself. This app is my identity.</p></div><div class="grid">
+<div class="grid">
 <div class="card"><h3>🇬🇧 UK / 🇺🇸 USA</h3><p class="small">Choose your country. Currency & tax year change automatically.</p><div style="display:flex;gap:8px"><button class="pill on" id="ukBtn" onclick="setCountry('UK')">🇬🇧 UK • £</button><button class="pill" id="usBtn" onclick="setCountry('USA')">🇺🇸 USA • $</button></div><p id="countryInfo" class="small">UK • £ GBP • Tax Year 2026/27</p></div>
 <div class="card"><h3>💰 Income Tracker — Net Profit Before Tax</h3><p class="small">Add your income — otherwise Net Profit will always show as negative. Income and Expenses are separate.</p><input id="incAmt" type="number" placeholder="Amount — e.g. 2500"><select id="incType"><option>Salary</option><option>Delivery Earning</option><option>Tips</option><option>Freelance</option><option>Other Income</option></select><select id="incCur"><option>£ GBP</option><option>$ USD</option><option>€ EUR</option></select><button class="btn gold" onclick="addIncome()">+ Add Income</button><div id="incomeList"></div><p><b>Total Income:</b> <span id="totalIncome">£0.00</span> • <b>Total Expenses:</b> <span id="totalExp2">£0.00</span> • <b>Net Profit = Income - Expenses:</b> <span id="netProfit" style="color:#4ade80">£0.00</span></p><p class="small">Tax estimate status: <b id="taxReserve">£0</b> • After-tax profit status: <b id="afterTax">£0</b></p><label>Monthly income input (tax estimate unavailable in this build)</label><input id="income" type="number" placeholder="e.g. 2500" oninput="calc()"></div>
 
 <div class="card"><h3>🧾 Scan Receipt</h3><p class="small">Upload a receipt photo. TaxSnap will read the amount, date and shop for you. You can check and edit before saving.</p><input type="file" id="ocrFile" accept="image/*"><button class="btn blue" onclick="testOCR()">Scan Receipt</button><p id="ocrOut" class="small"></p><p class="small">Tip: Take a clear, straight photo in good light for best results.</p></div>
 </div>
 
-<div id="dashboard" style="background:#0f172a;border-radius:16px;padding:12px;margin:12px 0;color:#fff">
-<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:18px;color:#fbbf24">Dashboard - Your Real Data</h2><div style='font-size:11px;color:#fbbf24'>Your numbers start at 0 and grow as you add receipts.</div><span style="background:#f59e0b;color:#000;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px">UK 2026/27 • USA 76c</span></div>
-<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-top:10px">
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px"><div style="font-size:11px;color:#94a3b8">Total Income</div><div style="font-size:20px;font-weight:800;color:#fff">£0.00 <span style="font-size:11px;color:#4ade80">▲12%</span></div></div>
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px"><div style="font-size:11px;color:#94a3b8">Total Expenses</div><div style="font-size:20px;font-weight:800;color:#fff">£0.00 <span style="font-size:11px;color:#f87171">▼8%</span></div></div>
-<div style="background:#f59e0b;border-radius:12px;padding:10px"><div style="font-size:11px;color:#451a03">Net Profit</div><div style="font-size:20px;font-weight:800;color:#000">£0.00 • <span id="netProfit2" style="font-size:14px">£0.00</span></div></div>
-<div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px"><div style="font-size:11px;color:#94a3b8">Receipts • Spent • Month • Deductible</div><div style="font-size:12px;color:#fff"><b id="totalCount">0</b> • <b id="totalSpent">£0.00</b> • <b id="monthSpent">£0.00</b> • <b id="deduct">£0.00</b></div></div>
-</div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-<div style="background:#fff;color:#000;border-radius:12px;padding:10px"><b style="font-size:13px">Category Breakdown</b><div style="display:flex;gap:10px;align-items:center;margin-top:6px"><svg viewBox="0 0 100 100" style="width:72px;height:72px"><circle cx="50" cy="50" r="32" fill="none" stroke="#8b5cf6" stroke-width="14" stroke-dasharray="70 130"/><circle cx="50" cy="50" r="32" fill="none" stroke="#f59e0b" stroke-width="14" stroke-dasharray="40 160" stroke-dashoffset="-70"/><circle cx="50" cy="50" r="32" fill="none" stroke="#38bdf8" stroke-width="14" stroke-dasharray="30 170" stroke-dashoffset="-110"/><circle cx="50" cy="50" r="22" fill="#fff"/></svg><div style="font-size:11px;line-height:1.5">Food<br>Transport<br>Shopping<br>Utilities</div></div></div>
-<div style="background:#fff;color:#000;border-radius:12px;padding:10px"><b style="font-size:13px">Expense Trends + Recent</b><svg viewBox="0 0 200 60" style="width:100%;height:52px;margin-top:4px"><polyline points="0,45 30,38 60,40 90,28 120,20 160,16 200,10" fill="none" stroke="#f59e0b" stroke-width="2"/><polyline points="0,50 30,44 60,42 90,38 120,32 160,28 200,24" fill="none" stroke="#38bdf8" stroke-width="2"/></svg><div style="font-size:11px;line-height:1.4">ABC Mega Mart — £1,191.80 Complete<br>Grocery — £85.50 • Tesco — £24.50<br><b>Pending:</b> 2 Integrations • 14 Filings • 239 Invalid</div></div>
-</div>
-</div>
+<section id="dashboard" class="premium-dashboard compact-dashboard">
+  <div class="dash-topline"><div><div class="dash-eyebrow">TAXSNAP AI</div><h2>Overview</h2></div><span class="dash-period" id="dashPeriod">LIVE RECORDS</span></div>
+  <div class="dash-kpis">
+    <article class="dash-kpi"><span class="dash-kpi-label">INCOME</span><strong id="dashTotalIncome">$0.00</strong></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">EXPENSES</span><strong id="dashTotalExpenses">$0.00</strong></article>
+    <article class="dash-kpi dash-kpi-featured"><span class="dash-kpi-label">NET PROFIT</span><strong id="dashNetProfit">$0.00</strong></article>
+    <article class="dash-kpi"><span class="dash-kpi-label">TAX RESERVE</span><strong class="dash-not-calculated">Not set</strong></article>
+  </div>
+  <div class="dash-actions">
+    <button type="button" class="dash-action dash-action-primary" onclick="showTab('scan')"><span>＋</span> Scan</button>
+    <button type="button" class="dash-action" onclick="document.getElementById('incAmt')?.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('incAmt')?.focus()"><span>↗</span> Income</button>
+    <button type="button" class="dash-action" onclick="showTab('scan')"><span>−</span> Expense</button>
+    <button type="button" class="dash-action" onclick="showTab('reports')"><span>▤</span> Reports</button>
+  </div>
+  <div class="dash-panels">
+    <article class="dash-panel dash-cash"><div class="dash-panel-head"><h3>Cash flow</h3></div><div id="cashFlowChart" class="dash-chart"><span class="dash-empty">No transactions yet.</span></div><div class="dash-legend"><span><i class="legend-income"></i>Income</span><span><i class="legend-expense"></i>Expenses</span></div></article>
+    <article class="dash-panel"><div class="dash-panel-head"><h3>Categories</h3></div><div id="catChart" class="dash-categories"><span class="dash-empty">No expenses yet.</span></div></article>
+  </div>
+  <article class="dash-panel dash-recent"><div class="dash-panel-head"><h3>Recent</h3><button type="button" class="dash-text-button" onclick="showTab('receipts')">View all →</button></div><div id="dashRecent" class="dash-recent-content">No activity yet.</div></article>
+  <p class="dash-disclaimer">Records only. Tax calculations and tax filing are not available.</p>
+</section>
 <div class="card"><h3>📅 Tax Deadlines</h3><p class="small" id="deadlines">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. These are reminders only, not official HMRC/IRS filings.</p>
 <h3>🤖 Smart Tips</h3><textarea id="aiQ" rows="2" placeholder="Ask: How much can I claim for travel?"></textarea><button class="btn gold" onclick="askAI()">Get Smart Tip</button><p id="aiA" class="small"></p></div>
 
-<div class="card"><h3>💳 Pricing — Honest, No Hidden Charge</h3><div class="grid"><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Free</b><div class="price">£0</div><p class="small">10 scans / month • Dashboard • CSV export</p><button class="btn ghost" onclick="alert('Free plan - Early Access All Free.  — start scanning!')">Start Free</button></div><div style="border:2px solid #fbbf24;border-radius:14px;padding:14px;background:#1c1917"><b>Pro ⭐ Most Popular</b><div class="price">£4.99<span style="font-size:14px">/mo</span></div><p class="small">Receipt OCR • Basic recordkeeping • Local backup</p><button class="btn gold" onclick="alert('Pro coming soon — payment via Paddle/Stripe after launch. No charge today. Support: sufyanramzaan0728079@gmail.com')">Get Pro — Coming Soon</button></div><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Business</b><div class="price">£9.99<span style="font-size:14px">/mo</span></div><p class="small">Team • Multi-user • Priority export</p><button class="btn ghost" onclick="alert('Business coming soon')">Contact Support</button></div></div><p class="small">No UK bank needed to use Free plan. Paid launch only after testing. Support: sufyanramzaan0728079@gmail.com</p></div>
+<div class="card"><h3>💳 Pricing — Honest, No Hidden Charge</h3><div class="grid"><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Free</b><div class="price">£0</div><p class="small">10 scans / month • Dashboard • CSV export</p><button class="btn ghost" onclick="alert('Free plan - Early Access All Free.  — start scanning!')">Start Free</button></div><div style="border:2px solid #fbbf24;border-radius:14px;padding:14px;background:#1c1917"><b>Pro ⭐ Most Popular</b><div class="price">$9.99<span style="font-size:14px">/mo</span></div><p class="small">Receipt OCR • Basic recordkeeping • Local backup</p><button class="btn gold" onclick="alert('Pro coming soon — payment via Paddle/Stripe after launch. No charge today. Support: sufyanramzaan0728079@gmail.com')">Get Pro — Coming Soon</button></div><div style="border:1px solid #334155;border-radius:14px;padding:14px"><b>Business</b><div class="price">Contact us</div><p class="small">Team • Multi-user • Priority export</p><button class="btn ghost" onclick="alert('Business coming soon')">Contact Support</button></div></div><p class="small">No UK bank needed to use Free plan. Paid launch only after testing. Support: sufyanramzaan0728079@gmail.com</p></div>
 
-<div class="card" id="scan"><h2>📸 Scan Receipt — Real OCR (Tesseract)</h2><input type="file" id="receiptFile" accept="image/*" capture="environment" onchange="doOCR(this)"><p id="ocrStatus" class="small">Multiple receipt upload (Gallery + Camera) • PDF receipt: upload image of PDF page • Camera → OCR → Auto Vendor / Total / VAT → Check → Save. Blurry / Duplicate warning included.</p><div id="preview"></div><input id="vendor" placeholder="Vendor — e.g. Tesco / Walmart"><input id="amount" type="number" placeholder="Total Amount"><select id="receiptCur"><option>£ GBP — UK Locked</option><option>$ USD — USA Locked</option><option>€ EUR — Convert to Base</option></select><p class="small" id="curNote">🔒 Currency Lock: UK = £ only, USA = $ only. If the receipt is in €, it will convert to Base using the Conversion Rate — £ + € + $ will not be added directly.</p><label>Conversion Rate (1 € = ? Base)</label><input id="fxRate" type="number" value="0.85" step="0.01" oninput="render()"><input id="rdate" type="date"><select id="cat"><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><label>VAT Rate</label><select id="vatRate" onchange="calcVAT()"><option value="standard">Standard 20% — UK (Total/6)</option><option value="zero">Zero-rated 0%</option><option value="exempt">Exempt 0%</option><option value="reduced">Reduced 5%</option><option value="sales">USA Sales Tax</option></select><input id="vatAmt" type="number" placeholder="VAT Amount (Auto)"><input id="miles" type="number" placeholder="Miles for this trip (optional)"><button class="btn gold" onclick="saveReceipt()">💾 Save Receipt — Duplicate Check</button><p class="small">Saved receipts stay in this App. Duplicate vendor+amount+date = warning.</p></div>
+<div class="card" id="scan"><h2>📸 Scan Receipt — Real OCR (Tesseract)</h2><input type="file" id="receiptFile" accept="image/*" capture="environment" onchange="doOCR(this)"><p id="ocrStatus" class="small">Multiple receipt upload (Gallery + Camera) • PDF receipt: upload image of PDF page • Camera → OCR → Auto Vendor / Total / VAT → Check → Save. Blurry / Duplicate warning included.</p><div id="preview"></div><input id="vendor" placeholder="Vendor — e.g. Tesco / Walmart"><input id="amount" type="number" placeholder="Total Amount"><select id="receiptCur"><option>£ GBP — UK Locked</option><option>$ USD — USA Locked</option><option>€ EUR — Convert to Base</option></select><p class="small" id="curNote">Choose the currency shown on each receipt. Other currencies are converted to your selected base currency using the rate below.</p><label>Conversion Rate (1 € = ? Base)</label><input id="fxRate" type="number" value="0.85" step="0.01" oninput="render()"><input id="rdate" type="date"><select id="cat"><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><label>VAT / Sales Tax shown on receipt (optional)</label><input id="vatAmt" type="number" placeholder="Enter amount printed on receipt"><input id="miles" type="number" placeholder="Miles for this trip (optional)"><button class="btn gold" onclick="saveReceipt()">💾 Save Receipt — Duplicate Check</button><p class="small">Saved receipts stay in this App. Duplicate vendor+amount+date = warning.</p></div>
 
-<div class="card" id="incomeExtra"><h2>💰 Income Tracker — Basic Entries</h2><p class="small">Basic income entries are active. Recurring schedules, refunds, reimbursements, supplier workflows and audit history are not implemented in this version.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="incRecur"><option>One-time</option><option>Recurring Monthly</option><option>Recurring Weekly</option></select><select id="incBizPers"><option>Business</option><option>Personal</option></select><select id="incPay"><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>PayPal / Stripe</option></select><input id="incSupplier" placeholder="Supplier / Client — e.g. Tesco / Client Name"><input id="incCatCustom" placeholder="Custom Category — e.g. Software"><select id="incType2"><option>Income</option><option>Expense</option><option>Refund / Credit Note</option><option>Reimbursement</option></select></div><p class="small">The extra accounting controls shown here are inactive in V2. Use the basic income entry above.</p></div><div class="card" id="securityLegal"><h2>🔒 Security, Payments & Legal — Setup Status</h2><p class="small"><b>Fair-Use:</b> This build has no active paid-plan enforcement or scan quota service. OCR runs in the browser and results must be reviewed by the user.</p><p class="small"><b>Payments:</b> Paid subscriptions, payment verification, billing webhooks and automatic Pro activation are not implemented in this build. Do not advertise paid access as active until a verified server-side billing integration is deployed.</p><p class="small"><b>Security status:</b> App records are currently stored in this browser/device. Supabase sign-in setup does not sync receipt, income, trip or vault records. Database RLS, private storage buckets, server-side rate limits and in-app account deletion must be configured and tested separately before production use. Never put a Supabase service-role key in this website.</p><p class="small"><b>Legal & Privacy:</b> Review the current Privacy Policy for the actual data flows in this version. Local browser records are not automatically uploaded or deleted from a cloud database. Confirm your legal basis, retention periods and processor arrangements before public launch.</p><p class="small"><b>Testing:</b> Do not enter confidential customer or financial records into a public test deployment until authentication, database access controls, backup and deletion workflows have been independently configured and tested.</p><p class="small"><b>Design:</b> Long page split into 5 tabs: Home / Scan / Receipts / Dashboard / Settings — so user is not overwhelmed.</p></div><div class="card" id="reportsFull"><h2>📄 Reports & Document Vault</h2><p class="small">Monthly and annual receipt summaries • Receipt CSV/PDF • Mileage CSV • Local JSON backup</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="genReport()">📊 Monthly Report</button><button class="btn ghost" onclick="genAnnualReport()">📅 Annual Tax Report</button><button class="btn ghost" onclick="exportCSV()">📥 Receipts CSV</button><button class="btn ghost" onclick="exportPDF()">📄 Receipt PDF</button><button class="btn ghost" onclick="exportMileage()">🚗 Mileage Report</button><button class="btn ghost" onclick="exportJSON()">📦 Backup JSON</button><button class="btn ghost" onclick="genReport()">📈 Monthly Expense Report</button></div><p class="small">Monthly and annual reports summarize saved receipt entries. Vault images are stored separately and can be included in a V2 JSON backup. Restore Backup: Settings → Backup → Restore.</p><p class="small"><b>UK:</b> Receipt records and CSV export. <b>USA:</b> Receipt records and CSV export. This build does not calculate a complete tax liability or submit tax returns.</p></div><div class="card" id="dashExtra"><h2>📊 Dashboard Overview</h2><p class="small">Tax rules differ by jurisdiction. V2 does not calculate a complete tax liability or prepare tax filings.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><b>Total Income</b><div id="dashIncome2">—</div></div><div><b>Total Expenses</b><div id="dashExp2">—</div></div><div><b>Net Profit</b><div id="dashProfit2">—</div></div><div><b>Illustrative Tax Estimate</b><div id="dashTaxLiab">—</div></div><div><b>Tax Savings / Reserve</b><div id="dashTaxReserve">—</div></div><div><b>VAT Amount Recorded</b><div id="dashVatC">—</div></div><div><b>VAT Recovery Status</b><div id="dashVatP">—</div></div></div><h3 style="margin-top:12px">📈 Monthly Cash Flow Chart</h3><div id="cashFlowChart" style="display:flex;gap:6px;align-items:flex-end;height:80px;background:#0f172a;padding:8px;border-radius:10px"><div style="flex:1;background:#22c55e;height:60%;border-radius:4px"></div><div style="flex:1;background:#ef4444;height:40%;border-radius:4px"></div><div style="flex:1;background:#3b82f6;height:70%;border-radius:4px"></div></div><p class="small">Illustrative chart only. Use the reports for saved receipt totals.</p><h3>🥧 Expense Category Chart</h3><div id="catChart" class="small">Food • Travel • Hotel • Delivery • Business • Other — breakdown in Receipts → Breakdown.</div><h3>🧾 Recent Transactions (Last 5)</h3><div id="dashRecent" class="small">—</div><h3>⚠️ Missing Receipt Alerts</h3><div id="dashMissing" class="small">—</div><h3>📅 Upcoming Tax Deadlines</h3><p class="small">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. Reminders only, not official filings.</p><h3>📊 Monthly vs Yearly Comparison</h3><p class="small">Monthly and annual reports use saved receipts for their stated date range.</p><h3>⚡ Quick Actions</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan</button><button class="btn ghost" onclick="showTab('dashboard')">💰 Add Income</button><button class="btn ghost" onclick="showTab('scan')">🧾 Add Expense</button><button class="btn ghost" onclick="genReport()">📊 Reports</button></div><p class="small">Tax calculations are not available in this build. Verify tax using current official guidance and your own circumstances.</p></div><div class="card" id="receipts"><h2>🧾 Receipts — Search / Filter / Edit / Delete</h2><input id="searchQ" placeholder="Search — Vendor / Category" oninput="render()"><select id="filterCat" onchange="render()"><option value="">All Categories</option><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><div id="list"><p class="small">No receipts yet.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="exportCSV()">⬇ Export CSV</button><button class="btn ghost" onclick="exportPDF()">⬇ Export PDF</button><button class="btn ghost" onclick="exportJSON()">⬇ Export JSON</button><button class="btn ghost" onclick="clearAll()">Clear Receipts</button></div><div id="breakdown" style="margin-top:12px"></div></div>
-
-
-<div class="card"><h2>🧠 AI Tax Insights — Monthly Report</h2><p class="small">Monthly expenses summary • Estimated tax breakdown • Business spending trends • Potential missing expenses • AI monthly report</p><button class="btn gold" onclick="genReport()">📊 Generate Monthly Report</button><div id="aiInsights" style="margin-top:12px"></div><p id="missingExp" class="small" style="color:#fbbf24"></p></div>
-
-<div class="card"><h2>🚗 Smart Mileage Tracker</h2><p class="small">Trip history • Business / Personal • Mileage expense • Downloadable report • UK 55p/mile (first 10,000, 2026/27 HMRC) then 25p • USA IRS 76¢/mile from 1 Jul 2026 (70¢ before)</p><input id="tripFrom" placeholder="From — e.g. Lahore to Office"><input id="tripTo" placeholder="To — e.g. Client site"><input id="tripMiles" type="number" placeholder="Miles"><select id="tripType"><option>Business</option><option>Personal</option></select><button class="btn gold" onclick="addTrip()">+ Add Trip</button><div id="tripList" style="margin-top:10px"></div><p id="mileTotal" class="small"></p><button class="btn ghost" onclick="exportMileage()">⬇ Download Mileage Report (CSV)</button></div>
-
-<div class="card"><h2>🗄️ Document Vault — By Tax Year</h2><p class="small">Store receipt images • Search old receipts • Organize by tax year • Download all documents • <b>Privacy: OCR runs in your browser. Cloud image sync is not available in this version.</b></p><select id="vaultYear" onchange="renderVault()"><option>2026/27 — UK • 2026 — USA</option><option>2025/26 — UK • 2025 — USA</option><option>All Years</option></select><input type="file" id="vaultFile" accept="image/*" onchange="addVault(this)"><div id="vaultList"></div><button class="btn ghost" onclick="downloadAllDocs()">⬇ Download All Documents (JSON + List)</button></div>
-
-<div class="card"><h2>🇬🇧 UK & 🇺🇸 USA — Currency and Recordkeeping</h2><p class="small"><b>For UK & USA Self-Employed — NOT UK Delivery Drivers Only.</b></p><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">Feature</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">UK</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">USA</th></tr><tr><td style="padding:8px">Currency</td><td style="padding:8px">GBP £</td><td style="padding:8px">USD $</td></tr><tr><td style="padding:8px">Tax Calculation</td><td style="padding:8px">Not calculated in V2</td><td style="padding:8px">Not calculated in V2</td></tr><tr><td style="padding:8px">VAT / Tax</td><td style="padding:8px">VAT — Standard 20% / Zero / Reduced 5% / Exempt</td><td style="padding:8px">Sales Tax</td></tr><tr><td style="padding:8px">Tax Reporting</td><td style="padding:8px">HMRC — MTD-ready CSV export (NOT live HMRC API)</td><td style="padding:8px">IRS — CSV export (NOT live IRS API)</td></tr><tr><td style="padding:8px">Mileage</td><td style="padding:8px">Not calculated in V2 — 55p / 25p (2026/27 HMRC)</td><td style="padding:8px">IRS mileage rules — 76¢ from 1 Jul 2026</td></tr><tr><td style="padding:8px">Tax Year</td><td style="padding:8px">April – April</td><td style="padding:8px">Calendar Year (with exceptions)</td></tr></table><p class="small"><b>Honest Note:</b> A CSV export is not HMRC MTD software or an IRS filing integration. Paid subscriptions and Pro access are not active in this build. Before launch, verify OCR quality, data security and recovery, and server-side payment handling.</p></div>
-
-<div class="card"><h2>❓ Help Centre / FAQ + Real Account</h2><p class="small"><b>Use your own real email to Register / Login. No demo account - your data stays yours.</b></p><button class="btn blue" onclick="useReal()">Use Your Own Email</button><details><summary><b>How does OCR work? Is my photo safe?</b></summary><p class="small">On-device Tesseract OCR. Photo never leaves your phone unless Supabase Sync is ON . Backend par photo upload nahi hoti.</p></details><details><summary><b>How is VAT calculated?</b></summary><p class="small">Standard VAT-inclusive 20% for Total/6. Mixed VAT / Zero-rated / Exempt ko alag select  — ek hi formula sab pe nahi lagta.</p></details><details><summary><b>Password / Session / Email Verification?</b></summary><p class="small">Supabase pe Email Verification ON is. Password reset + Session expiry + Account recovery is in Settings.</p></details><details><summary><b>Tax Deadline Reminders?</b></summary><p class="small">UK 31 Jan, USA 15 Apr — Keep Reminders ON. <button class="btn ghost" onclick="alert('Reminder ON — UK 31 Jan 2027 / USA 15 Apr 2027')">🔔 Reminders ON</button></p></details><details><summary><b>Multi-device Sync?</b></summary><p class="small">After connecting Supabase, the same data appears on phone + computer. Without Supabase, data stays on this device only.</p></details><details><summary><b>Downloadable Invoices?</b></summary><p class="small">Receipts → Export PDF se invoice / report banao. Business records for PDF + CSV + JSON all three are included.</p></details><p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b> • Privacy Policy / GDPR: Data tumhara is, delete kar sakte ho — Settings → Delete Account.</p></div>
-<div class="card"><h2>🔐 Login / Register — Real Supabase + Real</h2><p class="small">If Supabase is connected, a Real account will be created + Email Verification will be sent. Otherwise use Real.</p><input id="email" placeholder="Email — e.g. sufyanramzaan0728079@gmail.com"><input id="pass" type="password" placeholder="Password (min 6)"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn blue" onclick="doLogin()">Login (Real)</button><button class="btn gold" onclick="doSignup()">Register (Real)</button><button class="btn ghost" onclick="doReset()">Forgot Password? Reset Email</button></div><!-- Real removed in V16 LIVE - Real only -->
-<span style="display:none"><button class="btn ghost" onclick="login()" style="margin-top:8px">Continue - Real Account</button></span><p id="loginMsg" class="small"></p><p class="small"><b>Email Verification:</b> After registering, a verification link will be sent to your email (Supabase). You cannot log in until you verify — this is account protection is.<br><b>Session:</b> After login, session stays saved. Logout / Delete Account is in Settings.</p></div>
+<div class="card" id="incomeExtra"><h2>💰 Income Tracker — Basic Entries</h2><p class="small">Basic income entries are active. Recurring schedules, refunds, reimbursements, supplier workflows and audit history are not implemented in this version.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="incRecur"><option>One-time</option><option>Recurring Monthly</option><option>Recurring Weekly</option></select><select id="incBizPers"><option>Business</option><option>Personal</option></select><select id="incPay"><option>Bank Transfer</option><option>Cash</option><option>Card</option><option>PayPal / Stripe</option></select><input id="incSupplier" placeholder="Supplier / Client — e.g. Tesco / Client Name"><input id="incCatCustom" placeholder="Custom Category — e.g. Software"><select id="incType2"><option>Income</option><option>Expense</option><option>Refund / Credit Note</option><option>Reimbursement</option></select></div><p class="small">The extra accounting controls shown here are inactive in V2. Use the basic income entry above.</p></div><div class="card" id="securityLegal"><h2>🔒 Privacy & Data Status</h2><p class="small"><b>Sign-in:</b> Secure email sign-in links are handled by Supabase Auth. Never share a sign-in link with anyone.</p><p class="small"><b>Records:</b> Receipts, income and mileage are stored on this device. If the Supabase database migration is active, records also sync to your signed-in account under row-level security. If sync is unavailable, local records remain on this device.</p><p class="small"><b>Images:</b> OCR is processed in your browser. Receipt previews and Document Vault images are not uploaded to Supabase; only vault file details may sync.</p><p class="small"><b>Not included:</b> Tax calculations, HMRC/IRS filing, paid subscriptions and payment processing are not active in this early-access build.</p><p class="small">Export a backup regularly and store it separately. The local-data control affects this device only; it does not delete cloud account records.</p></div><div class="card" id="reportsFull"><h2>📄 Reports & Document Vault</h2><p class="small">Monthly and annual receipt summaries • Receipt CSV/PDF • Mileage CSV • Local JSON backup</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="genReport()">📊 Monthly Report</button><button class="btn ghost" onclick="genAnnualReport()">📅 Annual Expense Report</button><button class="btn ghost" onclick="exportCSV()">📥 Receipts CSV</button><button class="btn ghost" onclick="exportPDF()">📄 Receipt PDF</button><button class="btn ghost" onclick="exportMileage()">🚗 Mileage Report</button><button class="btn ghost" onclick="exportJSON()">📦 Backup JSON</button><button class="btn ghost" onclick="genReport()">📈 Monthly Expense Report</button></div><p class="small">Monthly and annual reports summarize saved receipt entries. The JSON backup can include vault images within the supported size limit. Restore from Settings → Backup / Restore.</p><p class="small"><b>UK:</b> Receipt records and CSV export. <b>USA:</b> Receipt records and CSV export. This build does not calculate a complete tax liability or submit tax returns.</p></div><div class="card" id="dashExtra"><h2>📊 Dashboard Overview</h2><p class="small">Tax rules differ by jurisdiction. V2 does not calculate a complete tax liability or prepare tax filings.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><b>Total Income</b><div id="dashIncome2">—</div></div><div><b>Total Expenses</b><div id="dashExp2">—</div></div><div><b>Net Profit</b><div id="dashProfit2">—</div></div><div><b>Illustrative Tax Estimate</b><div id="dashTaxLiab">—</div></div><div><b>Tax Savings / Reserve</b><div id="dashTaxReserve">—</div></div><div><b>VAT Amount Recorded</b><div id="dashVatC">—</div></div><div><b>VAT Recovery Status</b><div id="dashVatP">—</div></div></div><h3 style="margin-top:12px">📈 Monthly Cash Flow Chart</h3><div id="legacyCashFlowChart" style="display:flex;gap:8px;align-items:flex-end;min-height:120px;background:#0f172a;padding:10px;border-radius:10px"><span class="small">No transactions yet.</span></div><p class="small">Bars are calculated from saved income and expense records for the last six months.</p><h3>🥧 Expense Category Chart</h3><div id="legacyCatChart" class="small">No expense categories yet. Add a receipt to build this breakdown.</div><h3>🧾 Recent Transactions (Last 5)</h3><div id="legacyDashRecent" class="small">—</div><h3>⚠️ Missing Receipt Alerts</h3><div id="dashMissing" class="small">—</div><h3>📅 Upcoming Tax Deadlines</h3><p class="small">UK: Self Assessment — 31 Jan 2027 • USA: Tax Day — 15 Apr 2027 • VAT: Quarterly. Reminders only, not official filings.</p><h3>📊 Monthly vs Yearly Comparison</h3><p class="small">Monthly and annual reports use saved receipts for their stated date range.</p><h3>⚡ Quick Actions</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn gold" onclick="showTab('scan')">📸 Scan</button><button class="btn ghost" onclick="showTab('dashboard')">💰 Add Income</button><button class="btn ghost" onclick="showTab('scan')">🧾 Add Expense</button><button class="btn ghost" onclick="genReport()">📊 Reports</button></div><p class="small">Tax calculations are not available in this build. Verify tax using current official guidance and your own circumstances.</p></div><div class="card" id="receipts"><h2>🧾 Receipts — Search / Filter / Edit / Delete</h2><input id="searchQ" placeholder="Search — Vendor / Category" oninput="render()"><select id="filterCat" onchange="render()"><option value="">All Categories</option><option>Food</option><option>Travel</option><option>Hotel</option><option>Delivery</option><option>Business</option><option>Other</option></select><div id="list"><p class="small">No receipts yet.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="exportCSV()">⬇ Export CSV</button><button class="btn ghost" onclick="exportPDF()">⬇ Export PDF</button><button class="btn ghost" onclick="exportJSON()">⬇ Export JSON</button><button class="btn ghost" onclick="clearAll()">Clear Receipts</button></div><div id="breakdown" style="margin-top:12px"></div></div>
 
 
-<div class="card"><h2>⚙️ Settings — Supabase + HMRC + Dark Mode</h2>
-<button class="btn ghost" onclick="document.body.style.background=document.body.style.background==='#f6f8f6'?'#050816':'#f6f8f6';document.body.style.color=document.body.style.color==='#fff'?'#111':'#fff'">🌙 Toggle Dark / Light</button>
-<label>Supabase Project URL</label><input id="sbUrl" placeholder="https://ivtgidrzyxnkoqueelqy.supabase.co" value="https://ivtgidrzyxnkoqueelqy.supabase.co">
-<label>Supabase Anon Key</label><input id="sbKey" placeholder="eyJ...">
-<button class="btn blue" onclick="saveSB()">Connect Supabase (Real)</button><p id="sbMsg" class="small">Without keys: Real mode. With keys: Real login + sync.</p>
-<label>HMRC Client ID — UK Making Tax Digital (Future)</label><input id="hmrcId" placeholder="e.g. a1b2c3d4-... — from HMRC Developer Hub"><p id="hmrcMsg" class="small">Status: Not connected. For MTD filing you need an HMRC Developer account + approved app. Right now TaxSnap exports MTD-ready CSV only — no live HMRC filing.</p><button class="btn ghost" onclick="saveHMRC()">Save HMRC Client ID</button>
-<label>Paddle Checkout Link — Pro Payment (Future)</label><input id="paddleLink" placeholder="e.g. https://checkout.paddle.com/... — from Paddle Dashboard"><p id="paddleMsg" class="small">Status: No payment link set. Create a Product + Price in Paddle, paste its Checkout link here. Until then Pro stays Free / Real — no charge.</p><button class="btn gold" onclick="savePaddle()">Save Paddle Link</button> <button class="btn blue" onclick="openPaddle()">Open Paddle Checkout</button>
+<div class="card"><h2>📊 Expense Reports</h2><p class="small">Monthly and annual summaries of saved receipt records. No AI analysis or tax calculation is performed.</p><button class="btn gold" onclick="genReport()">📊 Generate Monthly Report</button><div id="aiInsights" style="margin-top:12px"></div><p id="missingExp" class="small" style="color:#fbbf24"></p></div>
+
+<div class="card"><h2>🚗 Smart Mileage Tracker</h2><p class="small">Track business and personal distances and export a mileage CSV. Tax deductions and reimbursements are not calculated.</p><input id="tripFrom" placeholder="From — e.g. Lahore to Office"><input id="tripTo" placeholder="To — e.g. Client site"><input id="tripMiles" type="number" placeholder="Miles"><select id="tripType"><option>Business</option><option>Personal</option></select><button class="btn gold" onclick="addTrip()">+ Add Trip</button><div id="tripList" style="margin-top:10px"></div><p id="mileTotal" class="small"></p><button class="btn ghost" onclick="exportMileage()">⬇ Download Mileage Report (CSV)</button></div>
+
+<div class="card"><h2>🗄️ Document Vault — By Tax Year</h2><p class="small">Store receipt images by tax year. OCR runs in your browser; image files stay on this device, while basic file details may sync with your signed-in account.</p><select id="vaultYear" onchange="renderVault()"><option>2026/27 — UK • 2026 — USA</option><option>2025/26 — UK • 2025 — USA</option><option>All Years</option></select><input type="file" id="vaultFile" accept="image/*" onchange="addVault(this)"><div id="vaultList"></div><button class="btn ghost" onclick="downloadAllDocs()">⬇ Download Vault Index (CSV)</button></div>
+
+<div class="card"><h2>🇬🇧 UK & 🇺🇸 USA — Currency and Recordkeeping</h2><p class="small"><b>For UK & USA Self-Employed — NOT UK Delivery Drivers Only.</b></p><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">Feature</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">UK</th><th style="text-align:left;border-bottom:1px solid #334155;padding:8px">USA</th></tr><tr><td style="padding:8px">Currency</td><td style="padding:8px">GBP £</td><td style="padding:8px">USD $</td></tr><tr><td style="padding:8px">Tax Calculation</td><td style="padding:8px">Not calculated in V2</td><td style="padding:8px">Not calculated in V2</td></tr><tr><td style="padding:8px">VAT / Tax</td><td style="padding:8px">VAT amount as printed on receipt (manual entry)</td><td style="padding:8px">Sales tax amount as printed on receipt (manual entry)</td></tr><tr><td style="padding:8px">Tax Reporting</td><td style="padding:8px">HMRC — CSV record export only (not MTD filing)</td><td style="padding:8px">IRS — CSV record export only (not tax filing)</td></tr><tr><td style="padding:8px">Mileage</td><td style="padding:8px">Distance records and CSV export only</td><td style="padding:8px">Distance records and CSV export only</td></tr><tr><td style="padding:8px">Tax Year</td><td style="padding:8px">April – April</td><td style="padding:8px">Calendar Year (with exceptions)</td></tr></table><p class="small"><b>Honest Note:</b> A CSV export is not HMRC MTD software or an IRS filing integration. Paid subscriptions and Pro access are not active in this build. Before launch, verify OCR quality, data security and recovery, and server-side payment handling.</p></div>
+
+<div class="card"><h2>❓ Help Centre / FAQ + Real Account</h2><p class="small"><b>Use your own real email to Register / Login. No demo account - your data stays yours.</b></p><details><summary><b>How does OCR work? Is my photo safe?</b></summary><p class="small">Tesseract OCR runs in your browser. Receipt images are not uploaded to the TaxSnap Supabase database by this build.</p></details><details><summary><b>How is VAT calculated?</b></summary><p class="small">TaxSnap does not calculate VAT or sales tax. Enter the amount shown on the receipt, if available.</p></details><details><summary><b>Password / Session / Email Verification?</b></summary><p class="small">Sign-in uses a secure email link. Open the latest message on this device. No password is required for normal sign-in.</p></details><details><summary><b>Tax Deadline Reminders?</b></summary><p class="small">Deadline text is informational only. This version does not send deadline notifications.</p></details><details><summary><b>Multi-device Sync?</b></summary><p class="small">Record sync across devices requires internet access and the Supabase user_data migration with row-level security. Vault image files remain on the device where they were added.</p></details><details><summary><b>Downloadable Invoices?</b></summary><p class="small">PDF export creates a summary of saved receipt records. It does not create a tax invoice or submit a tax return. CSV and JSON exports are also available.</p></details><p class="small">Support: <b>sufyanramzaan0728079@gmail.com</b> • Local-data deletion clears this device only. Cloud account deletion is not available in-app; contact support for a deletion request.</p></div>
+
+
+
+<div class="card"><h2>⚙️ Settings</h2>
+<button class="btn ghost" onclick="doLogout()">Sign out</button>
+<p class="small">Account access uses secure email sign-in links. Supabase is configured by the app administrator; customers do not need to enter project URLs or API keys. Cloud backup activates after the database security migration is applied. HMRC filing and paid subscriptions are not active in this build.</p>
 <button class="btn ghost" onclick="if(confirm('Delete LOCAL TaxSnap data on THIS device only? Your Supabase account is NOT deleted by this button. Continue?')){clearOnlyTaxSnapKeys();location.reload()}">🗑️ Delete LOCAL Data Only (This Device)</button>
 </div>
 
-<div class="card"><h2>💾 Backup / Restore — Never Lose Data</h2><p class="small">If your phone breaks or the app is deleted, your data is not lost. Take a Backup, Restore it later.</p><button class="btn blue" onclick="backupData()">⬇ ⬇ STEP 1: Backup All Data (JSON) — Tap to DOWNLOAD</button> <div style="margin-top:8px"><b>STEP 2: Restore — Only if you have a .json backup:</b></div><input type="file" id="restoreFile" accept="application/json,.json" onchange="restoreData(this)"><p class="small" style="color:#dc2626"><b>If Gallery opens, tap Files / Browse at the bottom, then go to Downloads, then choose taxsnap-backup.json. JSON is in Files, not in Gallery.</b></p><p class="small">Backup includes: Receipts + Income + Trips + Vault list. Vault images stay on your phone — back those up separately.</p></div><div class="card"><h2>📞 Support + Privacy Policy</h2><p class="small"><b>Support Email:</b> <b>sufyanramzaan0728079@gmail.com</b> — message here, reply within 24-48h.<br><b>Future Support:</b> support@taxsnap.ai — no domain yet, so Gmail is the real support. When a domain is added, it will forward to this Gmail.<br><b>Privacy Policy (Hosted):</b> <a href="privacy.html">taxsnap-ai-t877.vercel.app/privacy.html</a> — Play Store requires this URL. A separate <b>privacy.html</b> page has been created.</p><button class="btn blue" onclick="window.open('privacy.html','_blank')">📄 Open Privacy Policy</button> <button class="btn gold" onclick="window.location.href='mailto:sufyanramzaan0728079@gmail.com?subject=TaxSnap AI Support'">✉️ Email Support</button></div>
+<div class="card"><h2>💾 Backup / Restore — Never Lose Data</h2><p class="small">Local device data can be lost if the app or browser storage is cleared. Download a backup and keep a separate copy somewhere safe.</p><button class="btn blue" onclick="backupData()">⬇ ⬇ STEP 1: Backup All Data (JSON) — Tap to DOWNLOAD</button> <div style="margin-top:8px"><b>STEP 2: Restore — Only if you have a .json backup:</b></div><input type="file" id="restoreFile" accept="application/json,.json" onchange="restoreData(this)"><p class="small" style="color:#dc2626"><b>If Gallery opens, tap Files / Browse at the bottom, then go to Downloads, then choose taxsnap-backup.json. JSON is in Files, not in Gallery.</b></p><p class="small">Backup includes receipts, income, mileage and Document Vault images when the file fits the 4.5 MB limit. Save the downloaded JSON somewhere safe.</p></div><div class="card"><h2>📞 Support + Privacy Policy</h2><p class="small"><b>Support Email:</b> <b>sufyanramzaan0728079@gmail.com</b> — contact support by email.<br><b>Future Support:</b> support@taxsnap.ai — no domain yet, so Gmail is the real support. When a domain is added, it will forward to this Gmail.<br><b>Privacy Policy (Hosted):</b> <a href="privacy.html">taxsnap-ai-one.vercel.app/privacy.html</a> — Play Store requires this URL. A separate <b>privacy.html</b> page has been created.</p><button class="btn blue" onclick="window.open('privacy.html','_blank')">📄 Open Privacy Policy</button> <button class="btn gold" onclick="window.location.href='mailto:sufyanramzaan0728079@gmail.com?subject=TaxSnap AI Support'">✉️ Email Support</button></div>
 <div class="card"><h2>⚙️ Settings & Support</h2><p class="small">Country: <span id="setCountry">UK</span> • Currency auto • Support Email: <b>sufyanramzaan0728079@gmail.com</b><br>Made by Sufyan Ali • TaxSnap AI • Version: Early Access • Free</p></div>
 </div>
 
@@ -214,21 +519,43 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 </div>
 
 <script>
-let onb=0; const pages=[
-{t:"SNAP AI",x:"Scan Smarter. Work Faster. Your Receipt & Document Assistant.",img:"onboard1.png"},
-{t:"Receipt OCR",x:"On-device OCR suggests text, amount and date. Always review every field before saving.",img:"onboard2.png"},
-{t:"Organize Everything",x:"Bills & Receipts • Hotel Invoices • Delivery Records • Business Documents",img:"onboard3.png"},
-{t:"A Smarter Way for Everyone",x:"On-device storage • Reviewable OCR • Export your records. Tap Get Started!",img:"onboard4.png"}];
-function renderOnb(){document.getElementById('onbImg').src=pages[onb].img;document.getElementById('onbTitle').innerText=(onb+1)+"/4 — "+pages[onb].t;document.getElementById('onbText').innerText=pages[onb].x;document.getElementById('onbDots').innerText=["● ○ ○ ○","○ ● ○ ○","○ ○ ● ○","○ ○ ○ ●"][onb];document.getElementById('onbNext').innerText=onb===3?"Get Started 🚀":"Next →"}
-function onbNext(){if(onb<3){onb++;renderOnb()}else finishOnboard()}
-function onbBack(){if(onb>0){onb--;renderOnb()}}
-function finishOnboard(){document.getElementById('onboard').classList.add('hidden');document.getElementById('app').classList.remove('hidden')}
-setTimeout(()=>{document.getElementById('splash').classList.add('hidden');document.getElementById('onboard').classList.remove('hidden');renderOnb()},2600);
+function openTaxSnapApp(){
+  const gate=document.getElementById('accountGate');
+  const app=document.getElementById('app');
+  if(!taxSnapLocalIsolationReady){
+    if(gate)gate.classList.remove('hidden');
+    const msg=document.getElementById('loginMsg');if(msg)msg.textContent='Device storage could not safely separate accounts. Free up storage and sign in again.';
+    return;
+  }
+  if(gate)gate.classList.add('hidden');
+  if(app)app.classList.remove('hidden');
+  try{render();renderIncome();showTab('dashboard');}catch(e){}
+}
+async function routeAfterSplash(){
+  document.getElementById('splash')?.classList.add('hidden');
+  try{
+    const {data:{session},error}=SB?await SB.auth.getSession():{data:{session:null},error:null};
+    if(error)throw error;
+    if(session){
+      try{await syncLocalDataToCloud();}catch(syncError){
+        console.error('TaxSnap cloud sync needs setup:',syncError?.message||syncError);
+        if(!taxSnapLocalIsolationReady){document.getElementById('accountGate')?.classList.remove('hidden');const msg=document.getElementById('loginMsg');if(msg)msg.textContent=syncError?.message||'Device storage could not safely separate accounts.';return;}
+      }
+      openTaxSnapApp();
+    }else document.getElementById('accountGate')?.classList.remove('hidden');
+  }catch(e){
+    const gate=document.getElementById('accountGate');
+    if(gate)gate.classList.remove('hidden');
+    const msg=document.getElementById('loginMsg');
+    if(msg)msg.textContent='Could not check saved login. Please sign in again.';
+  }
+}
+setTimeout(routeAfterSplash,2600);
 let country='UK',cur='£';function setCountry(c){country=c;cur=c==='UK'?'£':'$';document.getElementById('ukBtn').classList.toggle('on',c==='UK');document.getElementById('usBtn').classList.toggle('on',c==='USA');document.getElementById('countryInfo').innerText=c==='UK'?'UK • £ GBP • Tax Year 2026/27':'USA • $ USD • Tax Year 2026';document.getElementById('setCountry').innerText=c;calc();render()}
 function calc(){let inc=parseFloat(document.getElementById('income').value||0);document.getElementById('taxReserve').innerText=cur+(inc*0.2).toFixed(2);document.getElementById('afterTax').innerText=cur+(inc*0.8).toFixed(2)}
 let receipts=safeParse('taxsnap_v3').filter(r=>r&&typeof r==='object').map(r=>({...r,v:String(r.v||'Receipt'),a:Number(r.a)||0,d:String(r.d||''),c:String(r.c||'Other'),base:Number(r.base)||Number(r.a)||0,vat:Number(r.vat)||0}));
 function saveReceipt(){let v=document.getElementById('vendor').value||'Receipt';let a=parseFloat(document.getElementById('amount').value||0);if(!a){alert('Please enter amount —');return}receipts.unshift({v,a,d:document.getElementById('rdate').value||new Date().toISOString().slice(0,10),c:document.getElementById('cat').value});localStorage.setItem('taxsnap_v3',JSON.stringify(receipts));render();alert('✅ Saved in App Receipts!')}
-function render(){let t=receipts.reduce((s,r)=>s+r.a,0);document.getElementById('totalCount').innerText=receipts.length;document.getElementById('totalSpent').innerText=cur+t.toFixed(2);document.getElementById('monthSpent').innerText=cur+t.toFixed(2);document.getElementById('deduct').innerText=cur+(t*0.2).toFixed(2);document.getElementById('list').innerHTML=receipts.length?receipts.map(r=>`<div style="display:flex;justify-content:space-between;border-bottom:1px solid #1e293b;padding:10px 0"><span><b>${r.v}</b> • ${r.c} • ${r.d}</span><b>${cur}${r.a.toFixed(2)}</b></div>`).join(''):'<p class="small">No receipts yet.</p>'}
+function render(){let t=receipts.reduce((s,r)=>s+r.a,0);document.getElementById('totalCount').innerText=receipts.length;document.getElementById('totalSpent').innerText=cur+t.toFixed(2);document.getElementById('monthSpent').innerText=cur+t.toFixed(2);document.getElementById('deduct').innerText=cur+(t*0.2).toFixed(2);document.getElementById('list').innerHTML=receipts.length?receipts.map(r=>`<div style="display:flex;justify-content:space-between;border-bottom:1px solid #1e293b;padding:10px 0"><span><b>${r.v}</b> • ${r.c} • ${r.d}</span><b>${cur}${r.a.toFixed(2)}</b></div>`).join(''):'<p class="small">No receipts yet.</p>';renderDashboardExtra()}
 function exportCSV(){let csv='Vendor,Amount,Date,Category\n'+receipts.map(r=>`${r.v},${r.a},${r.d},${r.c}`).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='taxsnap.csv';a.click()}
 function clearAll(){if(confirm('Clear all?')){receipts=[];localStorage.removeItem('taxsnap_v3');render()}}
 function askAI(){let q=document.getElementById('aiQ').value||'';document.getElementById('aiA').innerText=q?`Built-in recordkeeping tip (${country}): Keep receipts for ${country==='UK'?'6 years (HMRC guidance)':'3-7 years (IRS guidance)'}. Claim only real business % — e.g. if travel is 80% business, claim 80%. This is general info, not official tax advice.`:'Question Enter —.'}
@@ -259,29 +586,121 @@ function calcRealTax(profit, c){
 }
 function renderDashboardExtra(){
   try{
-    let inc=0; try{inc=JSON.parse(localStorage.getItem('taxsnap_income')||'[]').reduce((s,x)=>s+(x.a||0),0)}catch(e){}
-    let exp=receipts.reduce((s,r)=>s+(r.a||0),0);
-    let profit=inc-exp;
-    let tx=calcRealTax(profit, typeof country!=='undefined'?country:'UK');
-    let vatC=receipts.reduce((s,r)=>s+(r.vat||0),0);
-    let vatP=receipts.filter(r=>r.c==='Travel'||r.c==='Food').reduce((s,r)=>s+(r.vat||0),0)*0.5;
-    let set=(id,val)=>{let e=document.getElementById(id); if(e)e.innerText=val};
-    set('dashTaxLiab', (typeof cur!=='undefined'?cur:'£')+tx.total.toFixed(2)+' — '+tx.label);
-    set('dashTaxReserve', (typeof cur!=='undefined'?cur:'£')+(tx.total*0.9).toFixed(2)+' (90% of liability — save monthly)');
-    set('dashVatC', (typeof cur!=='undefined'?cur:'£')+vatC.toFixed(2));
-    set('dashVatP', (typeof cur!=='undefined'?cur:'£')+vatP.toFixed(2));
-    set('dashProfit2', (typeof cur!=='undefined'?cur:'£')+profit.toFixed(2)+' | Income '+(typeof cur!=='undefined'?cur:'£')+inc.toFixed(2)+' — Expenses '+(typeof cur!=='undefined'?cur:'£')+exp.toFixed(2));
-    let recent=receipts.slice(0,5).map(r=>r.d+' • '+r.v+' • '+(typeof cur!=='undefined'?cur:'£')+r.a.toFixed(2)+' • '+r.c).join('<br>')||'No transactions yet — scan a receipt.';
-    set('dashRecent', '');
-    let re=document.getElementById('dashRecent'); if(re)re.innerHTML=recent;
-    let miss=[]; if(!receipts.some(r=>r.c==='Travel'))miss.push('Travel'); if(!receipts.some(r=>r.c==='Food'))miss.push('Food');
-    let me=document.getElementById('dashMissing'); if(me)me.innerText=miss.length?'⚠️ Missing Receipt Alerts: No '+miss.join(', ')+' receipts this month — did you forget?' : '✅ No missing receipt alerts.';
-  }catch(e){}
+    const inc=Array.isArray(incomes)?incomes.reduce((sum,item)=>sum+toBase(Number(item.a)||0,item.cur||cur),0):0;
+    const exp=receipts.reduce((sum,item)=>sum+(Number(item.a)||0),0);
+    const profit=inc-exp;
+    const tax=calcRealTax(Math.max(profit,0),typeof country!=='undefined'?country:'UK');
+    const vatRecorded=receipts.reduce((sum,item)=>sum+(Number(item.vat)||0),0);
+    const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+    set('dashTotalIncome',cur+inc.toFixed(2));
+    set('dashTotalExpenses',cur+exp.toFixed(2));
+    set('dashNetProfit',cur+profit.toFixed(2));
+    set('netProfit2',cur+profit.toFixed(2));
+    set('dashTaxLiab',cur+tax.total.toFixed(2)+' (illustrative estimate only)');
+    set('dashTaxReserve',cur+(tax.total*0.9).toFixed(2)+' (illustrative reserve only)');
+    set('dashVatC',cur+vatRecorded.toFixed(2));
+    set('dashVatP','Not calculated. Eligibility depends on your VAT status and records.');
+    const categoryTotals={};
+    receipts.forEach(item=>{const category=String(item.c||'Other');categoryTotals[category]=(categoryTotals[category]||0)+(Number(item.a)||0);});
+    const categoryEntries=Object.entries(categoryTotals).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const categoryBox=document.getElementById('catChart')||document.getElementById('dashCategoryBreakdown');
+    if(categoryBox){
+      categoryBox.innerHTML=categoryEntries.length?categoryEntries.map(([name,value])=>{
+        const safeName=name.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+        const percent=exp>0?Math.max(0,Math.min(100,value/exp*100)):0;
+        return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>'+safeName+'</span><b>'+cur+value.toFixed(2)+'</b></div><div style="height:6px;background:#e5e7eb;border-radius:9px"><div style="height:6px;width:'+percent.toFixed(1)+'%;background:#f59e0b;border-radius:9px"></div></div></div>';
+      }).join(''):'No expenses yet. Add a receipt to build this breakdown.';
+    }
+    const months=[];
+    const now=new Date();
+    for(let offset=5;offset>=0;offset--){
+      const date=new Date(now.getFullYear(),now.getMonth()-offset,1);
+      const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+      const label=date.toLocaleString('en',{month:'short'});
+      const monthIncome=incomes.filter(item=>String(item.d||'').slice(0,7)===key).reduce((sum,item)=>sum+toBase(Number(item.a)||0,item.cur||cur),0);
+      const monthExpense=receipts.filter(item=>String(item.d||'').slice(0,7)===key).reduce((sum,item)=>sum+(Number(item.a)||0),0);
+      months.push({label,income:monthIncome,expense:monthExpense});
+    }
+    const maxFlow=Math.max(1,...months.flatMap(item=>[item.income,item.expense]));
+    const flowBox=document.getElementById('cashFlowChart')||document.getElementById('dashCashFlow');
+    if(flowBox){
+      const hasFlow=months.some(item=>item.income||item.expense);
+      flowBox.innerHTML=hasFlow?months.map(item=>{
+        const incomeWidth=(item.income/maxFlow*100).toFixed(1);
+        const expenseWidth=(item.expense/maxFlow*100).toFixed(1);
+        return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><b>'+item.label+'</b><span>In '+cur+item.income.toFixed(2)+' • Out '+cur+item.expense.toFixed(2)+'</span></div><div style="height:7px;background:#e5e7eb;border-radius:8px;margin:3px 0"><div style="height:7px;width:'+incomeWidth+'%;background:#0ea5e9;border-radius:8px"></div></div><div style="height:7px;background:#e5e7eb;border-radius:8px"><div style="height:7px;width:'+expenseWidth+'%;background:#f59e0b;border-radius:8px"></div></div></div>';
+      }).join(''):'No transactions in the last six months.';
+    }
+    const recent=[
+      ...receipts.map(item=>({date:item.d||'',label:item.v||'Receipt',kind:'Expense',amount:Number(item.a)||0})),
+      ...incomes.map(item=>({date:item.d||'',label:item.type||'Income',kind:'Income',amount:toBase(Number(item.a)||0,item.cur||cur)}))
+    ].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
+    const recentBox=document.getElementById('dashRecent');
+    if(recentBox)recentBox.textContent=recent.length?recent.map(item=>item.date+' • '+item.kind+' • '+item.label+' • '+cur+item.amount.toFixed(2)).join(' | '):'No recent transactions.';
+    set('dashProfit2',cur+profit.toFixed(2)+' | Income '+cur+inc.toFixed(2)+' • Expenses '+cur+exp.toFixed(2));
+    set('dashMissing','Automatic missing-receipt checks are not available in this build.');
+  }catch(error){console.error('TaxSnap dashboard update failed:',error);}
 }
 
-function assignPages(){let wrap=document.querySelector('#app .wrap');if(!wrap||wrap.dataset.pagesDone)return;wrap.dataset.pagesDone='1';let cards=wrap.querySelectorAll(':scope > .card, :scope > .grid');cards.forEach(function(c){let txt=(c.innerText||'').slice(0,120);let page='home';if(c.id==='scan'||txt.indexOf('Scan Receipt')>=0||txt.indexOf('OCR Test')>=0)page='scan';else if(c.id==='receipts'||txt.indexOf('All Receipts')>=0||txt.indexOf('Receipts')>=0&&txt.indexOf('Total Receipts')<0)page='receipts';else if(c.id==='dashboard'||txt.indexOf('Total Receipts')>=0||txt.indexOf('Tax Deadlines')>=0||txt.indexOf('Income Tracker')>=0)page='dashboard';else if(txt.indexOf('Settings')>=0||txt.indexOf('Supabase')>=0||txt.indexOf('Paddle')>=0||txt.indexOf('HMRC')>=0||txt.indexOf('Backup')>=0||txt.indexOf('Support + Privacy')>=0)page='settings';else if(txt.indexOf('Help Centre')>=0||txt.indexOf('Login / Register')>=0)page='home';else if(txt.indexOf('Pricing')>=0||txt.indexOf('Founder Story')>=0||txt.indexOf('Your Receipts, Sorted')>=0||txt.indexOf('UK /')>=0)page='home';c.dataset.page=page;});}
-function showTab(id,btn){assignPages();let wrap=document.querySelector('#app .wrap');if(wrap){wrap.querySelectorAll(':scope > .card, :scope > .grid').forEach(function(c){if(id==='home'){c.style.display=(c.dataset.page==='home')?'':'none';}else{c.style.display=(c.dataset.page===id)?'':'none';}});window.scrollTo({top:0,behavior:'smooth'});}document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');else{let map={'home':0,'scan':1,'receipts':2,'dashboard':3,'settings':4};let btns=document.querySelectorAll('.tabs button');if(btns[map[id]])btns[map[id]].classList.add('on');}let foot=document.querySelector('footer');if(foot)foot.style.display=(id==='home')?'':'none';}
-render();
+function assignPages(){
+  const wrap=document.querySelector('#app .wrap');if(!wrap||wrap.dataset.pagesDone)return;
+  wrap.dataset.pagesDone='1';
+  const dashboard=wrap.querySelector('#dashboard');
+  const oldGrid=wrap.querySelector(':scope > .grid');
+  if(dashboard&&oldGrid){
+    const region=oldGrid.querySelector('#ukBtn')?.closest('.card')||null;
+    const income=oldGrid.querySelector('#incAmt')?.closest('.card')||null;
+    if(region){
+      region.classList.add('dashboard-region-card');region.style.cssText+=';padding:10px 14px;margin:10px 0';
+      const h=region.querySelector('h3');if(h)h.textContent='Region';
+      const p=region.querySelector('.small');if(p)p.textContent='Choose the country and base currency for your records.';
+      const top=dashboard.querySelector('.dash-topline');if(top)top.insertAdjacentElement('afterend',region);else dashboard.prepend(region);
+      region.dataset.page='dashboard';
+    }
+    if(income){
+      income.classList.add('dashboard-income-card');
+      const h=income.querySelector('h3');if(h)h.textContent='Add income';
+      const p=income.querySelector('.small');if(p)p.textContent='Record business income. Your totals and cash-flow chart update after saving.';
+      const label=[...income.querySelectorAll('label')].find(el=>/Monthly income input/.test(el.textContent));if(label)label.remove();
+      income.querySelector('#income')?.remove();
+      [...income.querySelectorAll('p')].forEach(el=>{if(/Total Income:|Tax estimate status:/.test(el.textContent))el.remove();});
+      const anchor=dashboard.querySelector('.dash-actions');if(anchor)anchor.insertAdjacentElement('afterend',income);else dashboard.appendChild(income);
+      income.dataset.page='dashboard';
+    }
+    oldGrid.style.display='none';oldGrid.dataset.page='hidden';
+  }
+  wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(c=>{
+    let page='hidden';
+    if(c.id==='dashboard')page='dashboard';
+    else if(c.id==='scan')page='scan';
+    else if(c.id==='receipts')page='receipts';
+    else if(c.id==='reportsFull')page='reports';
+    else if(c.id==='securityLegal')page='settings';
+    else{
+      const t=(c.innerText||'').slice(0,320);
+      if(/Your Receipts, Sorted in Seconds/.test(t))page='home';
+      else if(/AI Tax Insights|Expense Reports|Monthly Report|Annual Tax Report|Smart Mileage Tracker/.test(t))page='reports';
+      else if(/Document Vault|Currency and Recordkeeping|Help Centre|Backup \/ Restore|Support \+ Privacy|Settings/.test(t))page='settings';
+    }
+    c.dataset.page=page;
+  });
+}
+function showTab(id,btn){
+  window.taxSnapActiveTab=id;
+  assignPages();const wrap=document.querySelector('#app .wrap');
+  if(wrap){
+    wrap.querySelectorAll(':scope > .card, :scope > .grid, :scope > #dashboard').forEach(c=>{
+      c.style.display=(c.dataset.page===id)?'':'none';
+    });
+    const dashboardIncome=wrap.querySelector('#dashboard .dashboard-income-card');
+    if(dashboardIncome)dashboardIncome.style.display=(id==='dashboard')?'':'none';
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));
+  if(btn)btn.classList.add('on');else{const map={home:0,scan:1,receipts:2,dashboard:3,settings:4};const buttons=document.querySelectorAll('.tabs button');if(buttons[map[id]])buttons[map[id]].classList.add('on');}
+  const foot=document.querySelector('footer');if(foot)foot.style.display='none';
+}
+render();renderIncome();
 </script>
 <!-- PROFESSIONAL FOOTER - TaxSnap AI -->
 <footer style="margin:28px 0 0 0;padding:32px 20px 24px;background:#050816;color:#e8ecff;border-top:1px solid #232a4a;border-radius:18px 18px 0 0">
@@ -297,25 +716,9 @@ render();
 </div>
 <div style="max-width:980px;margin:22px auto 0;padding-top:14px;border-top:1px solid #232a4a;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:#8a92c0"><span>&copy; 2026 TaxSnap AI &mdash; Built by Sufyan Ali. All rights reserved.</span><span>UK &bull; USA &bull; Early Access</span></div>
 </footer>
-<script>try{['onboard2.png','onboard3.png','onboard4.png','splash.png'].forEach(function(s){var i=new Image();i.src=s;});}catch(e){}</script>
+<script>try{var splashPreload=new Image();splashPreload.src='splash.png';}catch(e){}</script>
 <script>document.addEventListener('DOMContentLoaded',function(){try{assignPages();showTab('home');}catch(e){}});</script>
-<script>
-// V14 Auto-Connect: URL is prefilled (ivtg project). If Key was saved before, auto-connect on load.
-document.addEventListener('DOMContentLoaded', async function(){
-  try{
-    var u = document.getElementById('sbUrl'); if(u && !u.value) u.value='https://ivtgidrzyxnkoqueelqy.supabase.co';
-    var savedKey = localStorage.getItem('taxsnap_sb_key');
-    var savedUrl = localStorage.getItem('taxsnap_sb_url') || 'https://ivtgidrzyxnkoqueelqy.supabase.co';
-    if(savedKey && window.supabase && typeof saveSB==='function'){
-      var kEl=document.getElementById('sbKey'); if(kEl) kEl.value=savedKey;
-      if(u) u.value=savedUrl;
-      await saveSB();
-    } else {
-      var msg=document.getElementById('sbMsg'); if(msg && !savedKey) msg.innerText='Supabase URL is prefilled (ivtg project). Paste your Publishable Key once, tap Connect - it will stay saved and auto-connect next time.';
-    }
-  }catch(e){}
-});
-</script>
+
 <script>
 /* TaxSnap AI V2 reliability layer. All user-provided text is escaped before HTML insertion. */
 (function(){
@@ -420,18 +823,30 @@ document.addEventListener('DOMContentLoaded', async function(){
   exportJSON=function(){backupData();};
 
   renderIncome=function(){
-    const total=incomes.reduce((s,x)=>s+baseValue(x.a,x.cur),0);
-    const expenses=receipts.reduce((s,r)=>s+expenseBase(r),0);
+    const total=incomes.reduce((sum,item)=>sum+baseValue(item.a,item.cur),0);
+    const expenses=receipts.reduce((sum,item)=>sum+expenseBase(item),0);
     const profit=total-expenses;
     if($('totalIncome'))$('totalIncome').textContent=cur+money(total);
     if($('totalExp2'))$('totalExp2').textContent=cur+money(expenses);
     if($('netProfit')){$('netProfit').textContent=cur+money(profit);$('netProfit').style.color=profit>=0?'#4ade80':'#f87171';}
     if($('netProfit2'))$('netProfit2').textContent=cur+money(profit);
-    if($('incomeList'))$('incomeList').innerHTML=incomes.length?incomes.map((x,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #1e293b"><span>${esc(x.type)} • ${esc(x.d)} • ${esc(x.cur)}</span><b>${cur}${money(baseValue(x.a,x.cur))}</b></div>`).join(''):'<p class="small">No income entries yet.</p>';
-    if($('taxReserve'))$('taxReserve').textContent='Not calculated in V2. Verify tax separately.';
-    if($('afterTax'))$('afterTax').textContent='Not calculated in V2.';
+    if($('incomeList'))$('incomeList').innerHTML=incomes.length?incomes.map((item,index)=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>'+esc(item.type)+' • '+esc(item.d)+' • '+esc(item.cur)+'<br><b>'+cur+money(baseValue(item.a,item.cur))+'</b></span><span><button type="button" onclick="editIncome('+index+')" aria-label="Edit income">✏️</button> <button type="button" onclick="deleteIncome('+index+')" aria-label="Delete income">🗑️</button></span></div>').join(''):'<p class="small">No income entries yet. Add your first income above.</p>';
+    if($('taxReserve'))$('taxReserve').textContent='Not calculated in this version.';
+    if($('afterTax'))$('afterTax').textContent='Not calculated in this version.';
     if($('dashIncome2'))$('dashIncome2').textContent=cur+money(total);
     if($('dashExp2'))$('dashExp2').textContent=cur+money(expenses);
+  };
+  window.editIncome=function(index){
+    const item=incomes[index];if(!item)return;
+    const entered=prompt('Income amount ('+item.cur+'):',String(item.a));if(entered===null)return;
+    const amount=Number(entered);if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid amount greater than zero.');return;}
+    const old=incomes[index];incomes[index]={...item,a:amount};
+    if(!persist('taxsnap_incomes',incomes)){incomes[index]=old;return;}render();
+  };
+  window.deleteIncome=function(index){
+    if(!incomes[index]||!confirm('Delete this income entry?'))return;
+    const old=incomes.splice(index,1)[0];
+    if(!persist('taxsnap_incomes',incomes)){incomes.splice(index,0,old);return;}render();
   };
   addIncome=function(){
     const amount=Number($('incAmt')?.value);if(!Number.isFinite(amount)||amount<=0){alert('Enter a valid income amount greater than zero.');return;}
@@ -455,19 +870,10 @@ document.addEventListener('DOMContentLoaded', async function(){
   };
   calcUKMileageClaim=function(miles,taxYearStart=2026){const m=Math.max(0,Number(miles)||0);const firstRate=Number(taxYearStart)>=2026?0.55:0.45;return Math.min(m,10000)*firstRate+Math.max(0,m-10000)*0.25;};
   renderTrips=function(){
-    const business=trips.filter(t=>t.type==='Business');
-    const total=business.reduce((s,t)=>s+t.miles,0);
-    let claim=0, detail='';
-    if(country==='UK'){
-      const grouped={};business.forEach(t=>{const year=ukTaxYear(t.d);grouped[year]=(grouped[year]||0)+t.miles;});
-      claim=Object.entries(grouped).reduce((s,[year,m])=>s+calcUKMileageClaim(m,Number(year)),0);
-      detail='UK mileage estimate: 55p first 10,000 business miles per tax year, then 25p. Older tax years in this app are simplified; verify historical rates.';
-    }else{
-      business.forEach(t=>{const rate=getMileageRate('USA',t.d);if(rate!==null)claim+=t.miles*rate;});
-      detail='US mileage estimate uses the journey date where a rate is configured. Check the applicable IRS rate for older trips.';
-    }
-    if($('tripList'))$('tripList').innerHTML=trips.length?trips.map((t,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>${esc(t.from)} → ${esc(t.to)} • ${esc(t.type)} • ${esc(t.d)}</span><b>${money(t.miles)} mi <button type="button" onclick="deleteTrip(${i})" aria-label="Delete trip">🗑️</button></b></div>`).join(''):'<p class="small">No trips recorded.</p>';
-    if($('mileTotal'))$('mileTotal').textContent=`Business miles: ${money(total)} mi • Estimated claim: ${cur}${money(claim)}. ${detail}`;
+    const business=trips.filter(t=>t.type==='Business').reduce((sum,t)=>sum+t.miles,0);
+    const personal=trips.filter(t=>t.type==='Personal').reduce((sum,t)=>sum+t.miles,0);
+    if($('tripList'))$('tripList').innerHTML=trips.length?trips.map((t,i)=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b;flex-wrap:wrap"><span>'+esc(t.from)+' → '+esc(t.to)+' • '+esc(t.type)+' • '+esc(t.d)+'</span><b>'+money(t.miles)+' mi <button type="button" onclick="deleteTrip('+i+')" aria-label="Delete trip">🗑️</button></b></div>').join(''):'<p class="small">No trips recorded.</p>';
+    if($('mileTotal'))$('mileTotal').textContent='Business miles: '+money(business)+' mi • Personal miles: '+money(personal)+' mi. Tax deductions and reimbursements are not calculated in this version.';
   };
   addTrip=function(){
     const miles=Number($('tripMiles')?.value);if(!Number.isFinite(miles)||miles<=0){alert('Enter a valid distance greater than zero.');return;}
@@ -475,7 +881,7 @@ document.addEventListener('DOMContentLoaded', async function(){
     trips.unshift(row);if(!persist('taxsnap_trips',trips)){trips.shift();return;}if($('tripMiles'))$('tripMiles').value='';renderTrips();renderDashboardExtra();
   };
   window.deleteTrip=function(i){if(!trips[i]||!confirm('Delete this trip?'))return;const old=trips.splice(i,1)[0];if(!persist('taxsnap_trips',trips)){trips.splice(i,0,old);return;}renderTrips();renderDashboardExtra();};
-  exportMileage=function(){const rows=[['From','To','Miles','Type','Date','Rate','Estimated Claim']];trips.forEach(t=>{const rate=country==='UK'?null:getMileageRate('USA',t.d);rows.push([t.from,t.to,t.miles,t.type,t.d,rate??'UK tiered',rate===null?'See UK annual tiers':money(t.miles*rate)]);});downloadBlob(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'taxsnap-v2-mileage.csv');};
+  exportMileage=function(){const rows=[['From','To','Miles','Type','Date']];trips.forEach(t=>rows.push([t.from,t.to,t.miles,t.type,t.d]));downloadBlob(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'taxsnap-v2-mileage.csv');};
 
   addVault=function(input){
     const file=input?.files?.[0];if(!file)return;
@@ -489,7 +895,7 @@ document.addEventListener('DOMContentLoaded', async function(){
   };
   renderVault=function(){
     if(!$('vaultList'))return;
-    $('vaultList').innerHTML=vault.length?vault.map((v,i)=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b"><img src="${esc(v.img)}" alt="${esc(v.name)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px"><span style="flex:1"><b>${esc(v.name)}</b><br><span class="small">${esc(v.year)} • ${esc(v.d)}</span></span><button type="button" onclick="deleteVaultItem(${i})" aria-label="Delete document">🗑️</button></div>`).join(''):'<p class="small">Vault is empty. Add a JPG, PNG or WebP document image.</p>';
+    $('vaultList').innerHTML=vault.length?vault.map((v,i)=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #1e293b">${typeof v.img==='string'&&v.img.startsWith('data:image/')?`<img src="${esc(v.img)}" alt="${esc(v.name)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px">`:'<div class="small" style="width:56px">Photo stays on original device</div>'}<span style="flex:1"><b>${esc(v.name)}</b><br><span class="small">${esc(v.year)} • ${esc(v.d)}</span></span><button type="button" onclick="deleteVaultItem(${i})" aria-label="Delete document">🗑️</button></div>`).join(''):'<p class="small">Vault is empty. Add a JPG, PNG or WebP document image.</p>';
   };
   window.deleteVaultItem=function(i){if(!vault[i]||!confirm('Delete this vault image from this device?'))return;const old=vault.splice(i,1)[0];if(!persist('taxsnap_vault',vault)){vault.splice(i,0,old);return;}renderVault();};
   downloadAllDocs=function(){
@@ -537,21 +943,53 @@ document.addEventListener('DOMContentLoaded', async function(){
   };
 
   renderDashboardExtra=function(){
-    const incomeTotal=incomes.reduce((s,x)=>s+baseValue(x.a,x.cur),0);
-    const expenseTotal=receipts.reduce((s,r)=>s+expenseBase(r),0);
+    const incomeTotal=incomes.reduce((sum,item)=>sum+baseValue(item.a,item.cur),0);
+    const expenseTotal=receipts.reduce((sum,item)=>sum+expenseBase(item),0);
     const profit=incomeTotal-expenseTotal;
-    const vatTotal=receipts.reduce((s,r)=>s+baseValue(r.vat,r.cur),0);
-    const set=(id,val)=>{if($(id))$(id).textContent=val;};
-    set('dashIncome2',cur+money(incomeTotal));set('dashExp2',cur+money(expenseTotal));
-    set('dashProfit2',cur+money(profit));
-    set('dashTaxLiab','Not calculated in V2. A reliable estimate needs a verified tax year, tax profile and complete tax rules.');
+    const vatTotal=receipts.reduce((sum,item)=>sum+baseValue(item.vat,item.cur),0);
+    const set=(id,value)=>{if($(id))$(id).textContent=value;};
+    set('dashTotalIncome',cur+money(incomeTotal));set('dashTotalExpenses',cur+money(expenseTotal));set('dashNetProfit',cur+money(profit));
+    set('dashIncome2',cur+money(incomeTotal));set('dashExp2',cur+money(expenseTotal));set('dashProfit2',cur+money(profit));
+    set('dashTaxLiab','Not calculated. Verify tax using current official guidance.');
     set('dashTaxReserve','Not calculated. Do not use a flat percentage as a tax reserve.');
     set('dashVatC',cur+money(vatTotal));
     set('dashVatP','Not calculated: VAT recovery depends on registration and receipt eligibility.');
-    if($('dashRecent'))$('dashRecent').textContent=receipts.slice(0,5).map(r=>`${r.d} • ${r.v} • ${r.cur} ${money(r.a)} • ${r.c}`).join('\n')||'No transactions yet.';
-    if($('dashMissing'))$('dashMissing').textContent='Receipt completeness reminder only. Check your own records for missing business purchases.';
-    if($('catChart'))$('catChart').textContent=Object.keys(receipts.reduce((o,r)=>(o[r.c]=(o[r.c]||0)+expenseBase(r),o),{})).length?Object.entries(receipts.reduce((o,r)=>(o[r.c]=(o[r.c]||0)+expenseBase(r),o),{})).map(([k,v])=>k+': '+cur+money(v)).join(' • '):'No category data yet.';
-    if($('cashFlowChart')){const chart=$('cashFlowChart');chart.replaceChildren();const vals=[incomeTotal,expenseTotal,Math.max(0,profit)];const max=Math.max(1,...vals);['Income','Expenses','Net'].forEach((label,i)=>{const wrap=document.createElement('div');wrap.style.cssText='flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px';const bar=document.createElement('div');bar.style.cssText='width:100%;height:'+Math.max(4,vals[i]/max*62)+'px;border-radius:4px;background:'+(i===0?'#22c55e':i===1?'#ef4444':'#3b82f6');const caption=document.createElement('small');caption.textContent=label;caption.style.fontSize='10px';wrap.append(bar,caption);chart.appendChild(wrap);});}
+    const categoryTotals={};receipts.forEach(r=>{const name=String(r.c||'Other');categoryTotals[name]=(categoryTotals[name]||0)+expenseBase(r);});
+    const categoryBox=$('catChart');
+    if(categoryBox){
+      categoryBox.replaceChildren();
+      const entries=Object.entries(categoryTotals).sort((a,b)=>b[1]-a[1]).slice(0,8);
+      if(!entries.length)categoryBox.textContent='No expense categories yet. Add a receipt to build this breakdown.';
+      entries.forEach(([name,value])=>{const line=document.createElement('div');line.textContent=name+': '+cur+money(value);line.style.padding='4px 0';categoryBox.appendChild(line);});
+    }
+    const chart=$('cashFlowChart');
+    if(chart){
+      chart.replaceChildren();
+      const months=[];const now=new Date();
+      for(let offset=5;offset>=0;offset--){
+        const date=new Date(now.getFullYear(),now.getMonth()-offset,1);
+        const key=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+        const income=incomes.filter(x=>String(x.d||'').slice(0,7)===key).reduce((sum,x)=>sum+baseValue(x.a,x.cur),0);
+        const expense=receipts.filter(x=>String(x.d||'').slice(0,7)===key).reduce((sum,x)=>sum+expenseBase(x),0);
+        months.push({label:date.toLocaleString('en',{month:'short'}),income,expense});
+      }
+      const max=Math.max(1,...months.flatMap(x=>[x.income,x.expense]));
+      if(!months.some(x=>x.income||x.expense)){chart.textContent='No transactions in the last six months.';}
+      else months.forEach(item=>{
+        const group=document.createElement('div');group.style.cssText='flex:1;min-width:0;height:108px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px';
+        const bars=document.createElement('div');bars.style.cssText='height:82px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px';
+        const incomeBar=document.createElement('div');incomeBar.style.cssText='width:42%;height:'+Math.max(item.income?3:0,item.income/max*78)+'px;background:#22c55e;border-radius:3px 3px 0 0';
+        const expenseBar=document.createElement('div');expenseBar.style.cssText='width:42%;height:'+Math.max(item.expense?3:0,item.expense/max*78)+'px;background:#f59e0b;border-radius:3px 3px 0 0';
+        incomeBar.title='Income '+cur+money(item.income);expenseBar.title='Expenses '+cur+money(item.expense);
+        bars.append(incomeBar,expenseBar);const label=document.createElement('small');label.textContent=item.label;label.style.color='#fff';group.append(bars,label);chart.appendChild(group);
+      });
+    }
+    const recent=[
+      ...receipts.map(r=>({date:r.d||'',kind:'Expense',label:r.v||'Receipt',amount:expenseBase(r)})),
+      ...incomes.map(x=>({date:x.d||'',kind:'Income',label:x.type||'Income',amount:baseValue(x.a,x.cur)}))
+    ].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
+    set('dashRecent',recent.length?recent.map(x=>x.date+' • '+x.kind+' • '+x.label+' • '+cur+money(x.amount)).join(' | '):'No transactions yet.');
+    set('dashMissing','Automatic missing-receipt checks are not available. Review your business records manually.');
   };
   genMonthlyReport=function(){
     const mk=today().slice(0,7);const rows=receipts.filter(r=>r.d.slice(0,7)===mk);const total=rows.reduce((s,r)=>s+expenseBase(r),0);const cats={};rows.forEach(r=>cats[r.c]=(cats[r.c]||0)+expenseBase(r));
@@ -581,19 +1019,22 @@ document.addEventListener('DOMContentLoaded', async function(){
     if($('vatAmt'))$('vatAmt').value=money(tax);
     if($('curNote'))$('curNote').textContent='UK VAT amount is an estimate based on the selected rate and gross total. Verify the receipt and VAT eligibility before using it.';
   };
+  calc=function(){try{renderIncome();renderDashboardExtra();}catch(e){}};
   setCountry=function(c){
     if(c!=='UK'&&c!=='USA')return;
     country=c;cur=c==='UK'?'£':'$';
     try{localStorage.setItem('taxsnap_country',c);}catch(e){}
     if($('ukBtn'))$('ukBtn').classList.toggle('on',c==='UK');
     if($('usBtn'))$('usBtn').classList.toggle('on',c==='USA');
-    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'UK • £ GBP • Tax estimates only':'USA • $ USD • Tax estimates only';
+    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
     if($('setCountry'))$('setCountry').textContent=c;
+    if($('receiptCur'))$('receiptCur').value=c==='UK'?'£ GBP — UK Locked':'$ USD — USA Locked';
+    if($('incCur'))$('incCur').value=c==='UK'?'£ GBP':'$ USD';
     render();renderTrips();renderDashboardExtra();calc();
   };
 
   // Replace misleading demo login and OCR copy with accurate descriptions.
-  login=function(){if($('loginMsg'))$('loginMsg').textContent='Use the Supabase email/password form below. This shortcut does not sign you in.';};
+  login=function(){if($('loginMsg'))$('loginMsg').textContent='Enter your email and request a secure sign-in link.';};
   if($('onbText'))$('onbText').textContent='On-device OCR can suggest receipt text. Always verify the amount, date and supplier before saving.';
   const aiHead=[...document.querySelectorAll('h2,h3,h4')].find(el=>/Ask AI/i.test(el.textContent));if(aiHead)aiHead.textContent=aiHead.textContent.replace(/Ask AI/,'Recordkeeping Help');
 
@@ -638,7 +1079,87 @@ document.addEventListener('DOMContentLoaded', async function(){
   };
 
   // Keep account credentials separate from records; make unsupported sync claims explicit.
-  document.querySelectorAll('#incomeExtra input, #incomeExtra select').forEach(el=>{el.disabled=true;});
+  // Income Tracker entries are enabled; only the unused monthly estimate field below stays disabled.
+  if($('income'))$('income').disabled=true;
+  const sbMessage=$('sbMsg');
+  if(sbMessage&&!SB)sbMessage.textContent='Supabase sign-in is optional. Local records are stored on this device; cloud record sync is not configured.';
+  document.addEventListener('DOMContentLoaded',()=>{
+    try{
+      const saved=localStorage.getItem('taxsnap_country');if(saved==='UK'||saved==='USA'){country=saved;cur=saved==='UK'?'£':'$';}
+      if($('ukBtn'))$('ukBtn').classList.toggle('on',country==='UK');if($('usBtn'))$('usBtn').classList.toggle('on',country==='USA');
+      if($('receiptCur'))$('receiptCur').value=country==='UK'?'£ GBP — UK Locked':'$ USD — USA Locked';
+      if($('incCur'))$('incCur').value=country==='UK'?'£ GBP':'$ USD';
+      if($('countryInfo'))$('countryInfo').textContent=country==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
+      render();renderIncome();renderTrips();renderVault();renderDashboardExtra();
+      if(typeof assignPages==='function')assignPages();
+    }catch(err){console.error('TaxSnap V2 initialization:',err);}
+  });
+  window.addEventListener('storage',event=>{
+    if(['taxsnap_v3','taxsnap_incomes','taxsnap_trips','taxsnap_vault','taxsnap_country'].includes(event.key))location.reload();
+  });
+})();
+
+</script>
+<!-- Cloud record sync requires the included Supabase SQL migration to be applied. -->
+</body>
+</html>        
+
+;
+    try{localStorage.setItem('taxsnap_country',c);}catch(e){}
+    if($('ukBtn'))$('ukBtn').classList.toggle('on',c==='UK');
+    if($('usBtn'))$('usBtn').classList.toggle('on',c==='USA');
+    if($('countryInfo'))$('countryInfo').textContent=c==='UK'?'United Kingdom • GBP base currency':'United States • USD base currency';
+    if($('setCountry'))$('setCountry').textContent=c;
+    render();renderTrips();renderDashboardExtra();calc();
+  };
+
+  // Replace misleading demo login and OCR copy with accurate descriptions.
+  login=function(){if($('loginMsg'))$('loginMsg').textContent='Enter your email and request a one-time verification code.';};
+  if($('onbText'))$('onbText').textContent='On-device OCR can suggest receipt text. Always verify the amount, date and supplier before saving.';
+  const aiHead=[...document.querySelectorAll('h2,h3,h4')].find(el=>/Ask AI/i.test(el.textContent));if(aiHead)aiHead.textContent=aiHead.textContent.replace(/Ask AI/,'Recordkeeping Help');
+
+  // OCR preview and recognized content are rendered as text/nodes, never interpolated into HTML.
+  doOCR=async function(input){
+    const file=input?.files?.[0];if(!file)return;
+    if(!file.type.startsWith('image/')){alert('Choose a JPG, PNG or WebP receipt image.');input.value='';return;}
+    if(file.size>10*1024*1024){alert('Image is too large. Maximum supported size is 10 MB.');input.value='';return;}
+    const status=$('ocrStatus');if(status)status.textContent='Reading receipt in your browser… please wait.';
+    if(!window.Tesseract){if(status)status.textContent='OCR library did not load. Enter the receipt details manually.';return;}
+    const url=URL.createObjectURL(file);
+    try{
+      const result=await Tesseract.recognize(url,'eng');const text=String(result?.data?.text||'');
+      const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      const totalLine=lines.find(line=>/\b(total|amount due|grand total)\b/i.test(line)&&!/sub.?total/i.test(line));
+      const amountMatch=totalLine?.match(/\d+[.,]\d{2}/);
+      if(amountMatch&&$('amount'))$('amount').value=amountMatch[0].replace(',','.');
+      const vendor=lines.find(line=>/[A-Za-z]{3,}/.test(line)&&!/date|total|subtotal|vat|gst|cash|change|paid|receipt/i.test(line));
+      if(vendor&&$('vendor'))$('vendor').value=vendor.replace(/[^A-Za-z0-9 &.\-]/g,'').slice(0,160);
+      const dateMatch=text.match(/\b(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s+(\d{4})\b/i)||text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
+      if(dateMatch&&$('rdate')){
+        if(/[A-Z]/i.test(dateMatch[2])){const months={JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12'};$('rdate').value=dateMatch[3]+'-'+months[dateMatch[2].toUpperCase().slice(0,3)]+'-'+dateMatch[1].padStart(2,'0');}
+        else {const first=Number(dateMatch[1]),second=Number(dateMatch[2]);const day=country==='UK'?first:second,month=country==='UK'?second:first;if(day>=1&&day<=31&&month>=1&&month<=12)$('rdate').value=dateMatch[3]+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');}
+      }
+      if($('preview')){$('preview').replaceChildren();const img=document.createElement('img');img.src=url;img.alt='Receipt preview';img.style.cssText='width:100%;border-radius:12px';$('preview').appendChild(img);}
+      if(status)status.textContent=`OCR finished. Suggested supplier: ${$('vendor')?.value||'not found'}; amount: ${$('amount')?.value||'not found'}; date: ${$('rdate')?.value||'not found'}. Check every field before saving. Currency and tax treatment are not detected reliably.`;
+    }catch(err){URL.revokeObjectURL(url);if(status)status.textContent='OCR failed. Enter the details manually and try a clearer image.';}
+  };
+
+  testOCR=function(){const input=$('ocrFile');if(input&&input.files&&input.files[0])doOCR(input);else if($('ocrOut'))$('ocrOut').textContent='Choose a receipt image first. OCR suggestions must be checked before saving.';};
+  runOCRTest=async function(kind){
+    const label=kind==='clean'?'Clean sample':kind==='faded'?'Faded sample':'Handwritten sample';
+    if(!$('ocrTestOut'))return;
+    if(!window.Tesseract){$('ocrTestOut').textContent='OCR library did not load. This test cannot run offline.';return;}
+    $('ocrTestOut').textContent=label+' — testing in browser…';
+    try{
+      const result=await Tesseract.recognize(makeTestImg(kind),'eng');
+      const text=String(result?.data?.text||'');
+      const expected=kind==='clean'?'24.50':kind==='faded'?'18.99':'150';
+      $('ocrTestOut').textContent=label+' — '+(text.includes(expected)?'Expected sample value found.':'Expected sample value not found.')+' OCR output: '+text.slice(0,180)+' . This is a single sample check, not an accuracy percentage.';
+    }catch(e){$('ocrTestOut').textContent=label+' — OCR test failed. '+(e?.message||'Try again later.');}
+  };
+
+  // Keep account credentials separate from records; make unsupported sync claims explicit.
+  // Income Tracker entries are enabled; only the unused monthly estimate field below stays disabled.
   if($('income'))$('income').disabled=true;
   const sbMessage=$('sbMsg');
   if(sbMessage&&!SB)sbMessage.textContent='Supabase sign-in is optional. Local records are stored on this device; cloud record sync is not configured.';
@@ -657,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', async function(){
 })();
 
 </script>
-<!-- Cloud record sync is not enabled in this release. -->
+<!-- Cloud record sync requires the included Supabase SQL migration to be applied. -->
 </body>
 </html>        
 

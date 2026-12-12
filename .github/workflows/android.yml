@@ -1,20 +1,98 @@
 name: Build APK
-on: [push]
+on: [push, workflow_dispatch]
+concurrency:
+  group: taxsnap-android-v23-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with:
+          node-version: 20
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - run: mkdir -p www && cp index.html www/index.html
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-taxsnap-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-taxsnap-gradle-
+      - name: Cache stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ runner.os }}-taxsnap-debug-keystore-v1
+      - name: Package complete web app
+        run: |
+          set -euo pipefail
+          mkdir -p www
+          cp index.html privacy.html manifest.json sw.js icon.png icon-192.png icon-512.png splash.png www/
+          for file in index.html privacy.html manifest.json sw.js icon.png icon-192.png icon-512.png splash.png; do
+            test -s "www/$file" || { echo "Missing required web asset: www/$file"; exit 1; }
+          done
+          python -m json.tool www/manifest.json > /dev/null
+          python - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          html = Path('www/index.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script>', html, re.I)
+          checked = 0
+          for attrs, source in scripts:
+              if re.search(r'\bsrc\s*=|type\s*=\s*[\"\']application/ld\+json', attrs, re.I) or not source.strip():
+                  continue
+              path = Path(f'/tmp/taxsnap-inline-{checked}.js')
+              path.write_text(source, encoding='utf-8')
+              subprocess.run(['node', '--check', str(path)], check=True)
+              checked += 1
+          if not checked:
+              raise SystemExit('No inline JavaScript blocks were checked')
+          print(f'Validated {checked} inline JavaScript blocks')
+          PY
       - run: npm init -y
       - run: npm install @capacitor/core@6.2.2 @capacitor/cli@6.2.2 @capacitor/android@6.2.2
+      - run: npm install @capacitor/app@6.0.2
       - run: npx cap init TaxSnapAI com.taxsnap.ai --web-dir=www
       - run: npx cap add android
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Configure Android magic-link deep link
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = {'android': 'http://schemas.android.com/apk/res/android'}
+          activity = None
+          for candidate in root.findall('.//activity'):
+              for filt in candidate.findall('intent-filter'):
+                  actions = [a.get('{http://schemas.android.com/apk/res/android}name') for a in filt.findall('action')]
+                  categories = [c.get('{http://schemas.android.com/apk/res/android}name') for c in filt.findall('category')]
+                  if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+                      activity = candidate
+                      break
+              if activity is not None:
+                  break
+          if activity is None:
+              raise SystemExit('Could not find Android launcher activity')
+          tag = '{http://schemas.android.com/apk/res/android}'
+          intent = ET.SubElement(activity, 'intent-filter')
+          ET.SubElement(intent, 'action', {tag+'name': 'android.intent.action.VIEW'})
+          ET.SubElement(intent, 'category', {tag+'name': 'android.intent.category.DEFAULT'})
+          ET.SubElement(intent, 'category', {tag+'name': 'android.intent.category.BROWSABLE'})
+          ET.SubElement(intent, 'data', {tag+'scheme': 'taxsnap', tag+'host': 'auth-callback'})
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          print('Configured taxsnap://auth-callback')
+          PY
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon --max-workers=2
       - uses: actions/upload-artifact@v4
-        with: { name: TaxSnap-APK, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        with:
+          name: TaxSnap-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

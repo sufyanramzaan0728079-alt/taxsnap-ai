@@ -1,7 +1,7 @@
-const CACHE_NAME = 'taxsnap-shell-v2-1';
+const CACHE_NAME = 'taxsnap-shell-v2-2';
 const APP_SHELL = [
   './', './index.html', './manifest.json', './privacy.html', './icon.png',
-  './splash.png', './onboard1.png', './onboard2.png', './onboard3.png', './onboard4.png'
+  './splash.png', './icon-192.png', './icon-512.png'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).catch(() => {}));
