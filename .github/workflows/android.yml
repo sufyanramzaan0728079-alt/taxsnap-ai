@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p www
-          cp index.html privacy.html manifest.json sw.js *.png www/
+          cp index.html privacy.html manifest.json sw.js icon.png icon-192.png icon-512.png splash.png www/
           for file in index.html privacy.html manifest.json sw.js icon.png icon-192.png icon-512.png splash.png; do
             test -s "www/$file" || { echo "Missing required web asset: www/$file"; exit 1; }
           done
