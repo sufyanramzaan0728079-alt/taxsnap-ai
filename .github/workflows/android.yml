@@ -20,10 +20,14 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ~/.android/debug.keystore
-          key: ${{ runner.os }}-taxsnap-gradle-v23-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          key: ${{ runner.os }}-taxsnap-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-taxsnap-gradle-v23-
+            ${{ runner.os }}-taxsnap-gradle-
+      - name: Cache stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ runner.os }}-taxsnap-debug-keystore-v1
       - name: Package complete web app
         run: |
           set -euo pipefail
