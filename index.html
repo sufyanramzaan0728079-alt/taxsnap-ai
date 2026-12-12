@@ -194,9 +194,26 @@ async function handleTaxSnapAuthCallback(rawUrl){
     const {data:{session},error:sessionError}=await SB.auth.getSession();
     if(sessionError)throw sessionError;
     if(!session)throw new Error('Email verification finished, but no active session was returned.');
-    if(msg)msg.textContent='Email verified. Loading your private dashboard…';
-    await syncLocalDataToCloud();
+    if(msg)msg.textContent='Email verified. Opening your private dashboard…';
+    // Authentication must not be blocked by a temporary database/RLS sync error.
+    // Open the account first, then sync in the background and report its status.
     openTaxSnapApp();
+    const syncStatus=document.getElementById('appSyncStatus');
+    if(syncStatus){syncStatus.textContent='Signed in. Syncing your records…';syncStatus.classList.remove('hidden');}
+    try{
+      await syncLocalDataToCloud();
+      if(syncStatus){syncStatus.textContent='Your account is connected and records are synced.';syncStatus.classList.remove('hidden');}
+    }catch(syncError){
+      console.error('TaxSnap cloud sync needs attention:',syncError);
+      if(!taxSnapLocalIsolationReady){
+        document.getElementById('app')?.classList.add('hidden');
+        document.getElementById('accountGate')?.classList.remove('hidden');
+        if(msg)msg.textContent='Sign-in worked, but this device could not safely separate account data. Please contact support before continuing.';
+        if(syncStatus)syncStatus.classList.add('hidden');
+        return;
+      }
+      if(syncStatus){syncStatus.textContent='Signed in. Cloud sync needs attention: '+(syncError?.message||'Please check your connection.');syncStatus.classList.remove('hidden');}
+    }
   }catch(e){
     console.error('TaxSnap auth callback failed:',e);
     const gate=document.getElementById('accountGate');
@@ -210,9 +227,7 @@ async function installTaxSnapDeepLinkHandler(){
   try{
     // Capacitor 6 plugins must be registered in the WebView before their
     // native bridge methods can be called. The legacy Plugins map is fallback only.
-    const App=typeof Cap.registerPlugin==='function'
-      ?Cap.registerPlugin('App')
-      :Cap.Plugins?.App;
+    const App=Cap.Plugins?.App||(typeof Cap.registerPlugin==='function'?Cap.registerPlugin('App'):null);
     if(!App||typeof App.addListener!=='function'){
       throw new Error('The native App plugin is not available in this build.');
     }
@@ -384,6 +399,18 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 #dashboard .dashboard-income-card>p:not(.small){font-size:11px;color:#cbd5e1}
 @media(max-width:700px){#dashboard{padding:14px;border-radius:18px}.dash-kpi strong{font-size:20px}.dash-panel{padding:13px}.dash-actions{margin:12px 0}}
 
+/* Native login screen: compact, phone-first layout */
+.auth-gate{width:100%;min-height:100vh;min-height:100dvh;height:auto;overflow-y:auto;overscroll-behavior:contain;justify-content:center;align-items:center;padding:calc(22px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom))}
+.auth-gate .wrap{width:100%;max-width:420px;padding:0;margin:auto}
+.auth-gate h2{font-size:21px;line-height:1.2;margin:0 0 10px}
+.auth-gate .card{width:100%;margin:14px 0 0;padding:20px;border-radius:18px}
+.auth-gate .card h2{font-size:18px;margin:0 0 14px}
+.auth-gate .card input{width:100%;min-height:48px;font-size:16px;margin:4px 0 12px}
+.auth-gate .card .btn{width:100%;min-height:48px;font-size:15px}
+.auth-gate p{max-width:100%;overflow-wrap:anywhere}
+#appSyncStatus{margin:8px 0 12px;padding:10px 12px;border:1px solid #665638;border-radius:10px;background:#171f2d;color:#f0d79a;font-size:12px}
+@media(max-width:480px){.auth-gate{padding-left:16px;padding-right:16px}.auth-gate .card{padding:17px}.auth-gate> .wrap>p{font-size:12px}}
+@media(max-height:520px){.auth-gate{justify-content:flex-start;padding-top:16px;padding-bottom:16px}}
 </style></head>
 <body>
 
@@ -404,7 +431,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 </div>
 
 <!-- EMAIL MAGIC-LINK ACCOUNT GATE -->
-<div id="accountGate" class="top hidden">
+<div id="accountGate" class="top auth-gate hidden">
 <div class="wrap" style="width:100%;max-width:520px">
 <h2>TaxSnap AI</h2>
 <p class="small">Sign in or create your account with your email. Your personal dashboard opens after you open the secure sign-in link sent to your inbox.</p>
@@ -421,6 +448,7 @@ input,select,textarea{width:100%;padding:12px;border-radius:12px;border:1px soli
 <div id="app" class="hidden">
 <div class="wrap" style="padding-bottom:90px">
 <div style="display:flex;justify-content:space-between;align-items:center"><div><h1 style="margin:0">TaxSnap <span style="color:#fbbf24">AI</span></h1><p class="small" style="margin:0">Scan Smarter. Work Faster. • UK & USA • Made by Sufyan Ali</p></div><span class="badge">Early Access • Free</span></div>
+<div id="appSyncStatus" class="hidden" role="status" aria-live="polite"></div>
 
 <!-- LANDING / PRICING -->
 <div class="card"><h2>Your Receipts, Sorted in Seconds</h2><p class="small">Snap a receipt → OCR reads total, date, vendor → Saved in your Receipts. OCR suggestions can be reviewed and saved. CSV export is for your own records; it is not HMRC MTD software, an IRS filing tool or a live government API connection.</p>
