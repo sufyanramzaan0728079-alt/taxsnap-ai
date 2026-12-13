@@ -420,6 +420,21 @@ html,body{width:100%;max-width:100%;min-width:0;overflow-x:hidden}
 #splash h1{font-size:clamp(23px,7vw,30px)!important;line-height:1.15;letter-spacing:2px!important;overflow-wrap:anywhere}
 #splash p{max-width:100%;overflow-wrap:anywhere}
 
+
+/* Final app-wide phone layout guard: keep the app and dashboard within the WebView viewport. */
+html,body{margin:0;width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+#app{display:block;width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+#app>.wrap{display:block;width:100%;max-width:1100px;min-width:0;margin-left:auto;margin-right:auto;padding-left:clamp(12px,4vw,18px);padding-right:clamp(12px,4vw,18px)}
+#dashboard{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+#dashboard *{min-width:0}
+@media(max-width:480px){
+  #app>.wrap{padding-left:12px;padding-right:12px}
+  .premium-dashboard{width:100%;max-width:100%;padding:12px;border-radius:16px}
+  .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-panels{grid-template-columns:minmax(0,1fr)}
+  .dash-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 </style></head>
 <body>
 
