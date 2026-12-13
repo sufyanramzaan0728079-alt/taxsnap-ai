@@ -53,6 +53,21 @@ jobs:
           if not checked:
               raise SystemExit('No inline JavaScript blocks were checked')
           print(f'Validated {checked} inline JavaScript blocks')
+          # Reject source appended after the real HTML document (a prior APK rendered 6 KB of JS as page text).
+          if not html.rstrip().lower().endswith('</html>'):
+              raise SystemExit('HTML document has trailing content or a missing closing </html> tag')
+          document = re.sub(r'<script\\b[^>]*>[\\s\\S]*?</script\\s*>', '', html, flags=re.I)
+          if len(re.findall(r'<body\\b', document, flags=re.I)) != 1 or len(re.findall(r'</body\\s*>', document, flags=re.I)) != 1:
+              raise SystemExit('Expected exactly one HTML body element')
+          if len(re.findall(r'<html\\b', document, flags=re.I)) != 1 or len(re.findall(r'</html\\s*>', document, flags=re.I)) != 1:
+              raise SystemExit('Expected exactly one HTML document element')
+          ids = re.findall(r'\\bid=[\\"\\\']([^\\"\\\']+)[\\"\\\']', document, flags=re.I)
+          duplicates = sorted({value for value in ids if ids.count(value) > 1})
+          if duplicates:
+              raise SystemExit('Duplicate HTML IDs: ' + ', '.join(duplicates))
+          if not re.search(r'<meta[^>]+name=[\\"\\\']viewport[\\"\\\']', document, flags=re.I):
+              raise SystemExit('Missing mobile viewport meta tag')
+          print('Validated HTML document boundaries, unique IDs, and mobile viewport')
           PY
       - run: npm init -y
       - run: npm install @capacitor/core@6.2.2 @capacitor/cli@6.2.2 @capacitor/android@6.2.2
