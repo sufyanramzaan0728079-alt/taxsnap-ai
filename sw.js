@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taxsnap-shell-v2-2';
+const CACHE_NAME = 'taxsnap-shell-v2-3';
 const APP_SHELL = [
   './', './index.html', './manifest.json', './privacy.html', './icon.png',
   './splash.png', './icon-192.png', './icon-512.png'
