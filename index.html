@@ -281,6 +281,10 @@ async function installTaxSnapDeepLinkHandler(){
 }
 installTaxSnapDeepLinkHandler();
 
+function getTaxSnapEmailRedirect(){
+  const isNative=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
+  return isNative?'taxsnap://auth-callback':window.location.origin+window.location.pathname;
+}
 async function sendSignInLink(){
   const em=(document.getElementById('email')?.value||'').trim().toLowerCase();
   const msg=document.getElementById('loginMsg');
@@ -292,7 +296,7 @@ async function sendSignInLink(){
       email:em,
       options:{
         shouldCreateUser:true,
-        emailRedirectTo:'taxsnap://auth-callback'
+        emailRedirectTo:getTaxSnapEmailRedirect()
       }
     });
     if(error)throw error;
